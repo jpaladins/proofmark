@@ -424,7 +424,7 @@ function drawPage1(pen: Pen, c: AttestatoContent, qrUrl: string, d = NORMAL): nu
  */
 type Spacing = { block: number; afterChips: number; stepGap: number; code: number; codeLead: number; lead: number; rows: Density }
 const ROOMY: Spacing = { block: 14, afterChips: 28, stepGap: 8, code: 7.8, codeLead: 11, lead: 1, rows: NORMAL }
-const TIGHT: Spacing = { block: 8, afterChips: 20, stepGap: 5, code: 7.4, codeLead: 9.6, lead: 0.92, rows: DENSE }
+const TIGHT: Spacing = { block: 6, afterChips: 20, stepGap: 4, code: 7.4, codeLead: 9.6, lead: 0.92, rows: DENSE }
 
 /** Draws page 2 and returns the lowest y its content reaches. */
 function drawPage2(pen: Pen, c: AttestatoContent, sp = ROOMY): number {

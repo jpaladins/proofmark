@@ -27,6 +27,7 @@ export const en = {
       /** A sealed receipt carries the document's own timestamp, so every "no date yet" line names the Bitcoin date. */
       sealed: {
         heroHeading: 'Registration sent: the Bitcoin date is not attested yet',
+        proves: 'Only that the fingerprint was sent for registration. The Bitcoin date will be proved by the attestation.',
         statement:
           "This receipt documents that the SHA-256 cryptographic fingerprint shown above was sent to the OpenTimestamps calendars for registration on the Bitcoin blockchain. It does not attest a Bitcoin date yet: the date of existence will be that of the Bitcoin block that will contain the proof, shown in the attestation. The fingerprint was computed solely on the applicant's device: the content of the file was never transmitted to ProofMark or to third parties.",
         pending: (verifyAddress: string) =>

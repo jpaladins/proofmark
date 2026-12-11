@@ -314,6 +314,16 @@ describe.each(LANGS)('document timestamp copy (%s)', (lang) => {
     expect(plain.hero.heading).toBe(en ? 'Registration sent: the date is not attested yet' : 'Registrazione inviata: la data non è ancora attestata')
     expect(plain.statement).toContain(en ? 'It does not attest any date yet' : 'Non attesta ancora alcuna data')
     expect(plain.warnings.bullets[0]).toMatch(en ? /^This receipt does not attest a date\. / : /^Questa ricevuta non attesta una data\. /)
+    expect(sealed.limits[0].value).toBe(
+      en
+        ? 'Only that the fingerprint was sent for registration. The Bitcoin date will be proved by the attestation.'
+        : "Solo che l'impronta è stata inviata per la registrazione. La data Bitcoin sarà dimostrata dall'attestato.",
+    )
+    expect(plain.limits[0].value).toBe(
+      en
+        ? 'Only that the fingerprint was sent for registration. The date will be proved by the attestation.'
+        : "Solo che l'impronta è stata inviata per la registrazione. La data sarà dimostrata dall'attestato.",
+    )
   })
 
   test('the attestation keeps its copy when sealed, apart from the seal', () => {

@@ -63,6 +63,20 @@ export function groupHash(hex: string): string {
   return hex.match(/.{1,8}/g)?.join(' ') ?? hex
 }
 
+/**
+ * The verification steps: the two manual checks (their titles carry their own numbers), then the
+ * optional ones and the closing "Or" alternative, each numbered from its position in the list.
+ */
+function numberedSteps(
+  fixed: VerifyStep[],
+  optional: ((n: number) => VerifyStep)[],
+  last: (n: number) => VerifyStep,
+): VerifyStep[] {
+  const steps = [...fixed]
+  for (const step of [...optional, last]) steps.push(step(steps.length + 1))
+  return steps
+}
+
 export function buildAttestatoContent(
   cert: Certificate,
   opts: { attachments: { name: string; size: number }[]; timeZone?: string; sealed?: boolean },
@@ -82,7 +96,12 @@ export function buildAttestatoContent(
   // The receipt's "no date yet" lines, worded for the Bitcoin date when the document has its own timestamp.
   const pendingCopy = sealed
     ? t.receipt.sealed
-    : { heroHeading: t.receipt.heroHeading, statement: t.receipt.statement, pending: t.warnings.pending }
+    : {
+        heroHeading: t.receipt.heroHeading,
+        statement: t.receipt.statement,
+        pending: t.warnings.pending,
+        proves: t.receipt.proves,
+      }
   const ots = cert.opentimestamps
   const created = new Date(cert.createdAt)
   const requested = new Date(cert.requestedAt)
@@ -177,21 +196,23 @@ export function buildAttestatoContent(
     statement: confirmed ? t.attestation.statement(blockHeading, block) : pendingCopy.statement,
     verify: {
       intro: t.verify.intro,
-      steps: [
-        {
-          title: t.verify.hashStep,
-          code: [t.verify.windowsComment, `certutil -hashfile "${name}" SHA256`, t.verify.unixComment, `shasum -a 256 "${name}"`],
-        },
-        {
-          title: t.verify.otsStep,
-          code: [
-            ...(confirmed ? [] : [`ots upgrade "${files.ots}"   ${t.verify.upgradeComment}`]),
-            `ots verify "${files.ots}" -f "${name}"`,
-          ],
-        },
-        ...(sealed ? [{ title: '3.', text: t.verify.sealStep }] : []),
-        { title: t.verify.otherStep(sealed ? 4 : 3), text: t.verify.otherText(verifyAddress) },
-      ],
+      steps: numberedSteps(
+        [
+          {
+            title: t.verify.hashStep,
+            code: [t.verify.windowsComment, `certutil -hashfile "${name}" SHA256`, t.verify.unixComment, `shasum -a 256 "${name}"`],
+          },
+          {
+            title: t.verify.otsStep,
+            code: [
+              ...(confirmed ? [] : [`ots upgrade "${files.ots}"   ${t.verify.upgradeComment}`]),
+              `ots verify "${files.ots}" -f "${name}"`,
+            ],
+          },
+        ],
+        sealed ? [(n) => ({ title: `${n}.`, text: t.verify.sealStep })] : [],
+        (n) => ({ title: t.verify.otherStep(n), text: t.verify.otherText(verifyAddress) }),
+      ),
       attachmentsLabel: t.verify.attachmentsLabel,
       attachments: opts.attachments.map((a) => `${a.name} · ${formatBytes(a.size, lang)}`),
     },
@@ -201,7 +222,7 @@ export function buildAttestatoContent(
       bullets: [...(confirmed ? [] : [pendingCopy.pending(verifyAddress)]), doc.keepTogether, t.warnings.copies, t.warnings.noRename],
     },
     limits: [
-      { label: t.limits.proves, value: doc.proves },
+      { label: t.limits.proves, value: confirmed ? doc.proves : pendingCopy.proves },
       { label: t.limits.notProves, value: t.limits.notProvesValue },
       { label: t.limits.blockchain, value: t.limits.blockchainValue },
       { label: t.limits.value, value: t.limits.valueValue },

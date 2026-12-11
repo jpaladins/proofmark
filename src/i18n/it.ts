@@ -28,6 +28,7 @@ export const it: ItMessages = {
       proves: "Solo che l'impronta è stata inviata per la registrazione. La data sarà dimostrata dall'attestato.",
       sealed: {
         heroHeading: 'Registrazione inviata: la data Bitcoin non è ancora attestata',
+        proves: "Solo che l'impronta è stata inviata per la registrazione. La data Bitcoin sarà dimostrata dall'attestato.",
         statement:
           "La presente ricevuta documenta che l'impronta crittografica SHA-256 sopra indicata è stata inviata ai calendari OpenTimestamps per la registrazione sulla blockchain Bitcoin. Non attesta ancora una data Bitcoin: la data di esistenza sarà quella del blocco Bitcoin che conterrà la prova, riportata nell'attestato. L'impronta è stata calcolata esclusivamente sul dispositivo del richiedente: il contenuto del file non è mai stato trasmesso a ProofMark né a terzi.",
         pending: (verifyAddress) =>
