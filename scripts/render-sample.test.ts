@@ -19,4 +19,10 @@ test('render samples', async () => {
   await save('sample-receipt-en.pdf', await renderAttestato(pendingCert(declaredEn, en), { ots: PENDING_OTS }, { fonts }))
   await save('sample-attestation-en.pdf', await renderAttestato(confirmedCert(declaredEn, en), { ots: CONFIRMED_OTS }, { fonts }))
   await save('sample-worst-en.pdf', await renderAttestato(worstCaseCert(en), { ots: PENDING_OTS }, { fonts }))
+  // As rendered before the DigiCert seal is applied: the timestamp copy only, no signature yet.
+  const sealed = { fonts, sealed: true }
+  await save('sample-receipt-en-sealed.pdf', await renderAttestato(pendingCert(declaredEn, en), { ots: PENDING_OTS }, sealed))
+  await save('sample-attestato-sealed.pdf', await renderAttestato(confirmedCert(declared), { ots: CONFIRMED_OTS }, sealed))
+  await save('sample-worst-sealed.pdf', await renderAttestato(worstCaseCert(), { ots: PENDING_OTS }, sealed))
+  await save('sample-worst-en-sealed.pdf', await renderAttestato(worstCaseCert(en), { ots: PENDING_OTS }, sealed))
 }, 30000)

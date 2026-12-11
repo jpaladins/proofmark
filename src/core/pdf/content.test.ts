@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest'
 import { confirmedCert, pendingCert } from '@/test/certFixtures'
+import { LANGS } from '@/i18n'
 import { buildAttestatoContent, groupHash, type AttestatoContent } from './content'
 
 const ATTACH = [{ name: 'le-stagioni-del-vetro_v3.ots', size: 1032 }]
@@ -68,15 +69,18 @@ describe('both documents', () => {
     expect(c.declared?.rows).toEqual([{ label: 'Autore', value: 'Ada Lovelace' }])
   })
 
-  test('never use forbidden legal claims, never mention DigiCert, and state the eIDAS limit', () => {
+  test('unsealed documents never mention DigiCert', () => {
     for (const c of [receipt({ author: 'A', title: 'T' }), attestation()]) {
       const text = allText(c).toLowerCase()
-      expect(text).not.toContain('marca temporale qualificata')
-      expect(text).not.toContain('data certa ai sensi di legge')
       expect(text).not.toContain('digicert')
       expect(text).not.toContain('rfc 3161')
-      expect(text).toContain('910/2014')
     }
+  })
+
+  test('the legal value row states free assessment only', () => {
+    expect(receipt().limits.find((r) => r.label === 'Valore')?.value).toBe(
+      'Elemento di prova liberamente valutabile. Per esigenze legali specifiche rivolgiti a un professionista.',
+    )
   })
 
   test('the footer points to the attached OpenTimestamps proof', () => {
@@ -169,10 +173,10 @@ describe('file names match the downloaded files', () => {
 })
 
 describe('English documents', () => {
-  const receiptEn = (declared?: { author?: string; title?: string }) =>
-    buildAttestatoContent(pendingCert(declared, { lang: 'en' }), { attachments: ATTACH, timeZone: TZ })
-  const attestationEn = (timeZone = TZ) =>
-    buildAttestatoContent(confirmedCert(undefined, { lang: 'en' }), { attachments: ATTACH, timeZone })
+  const receiptEn = (declared?: { author?: string; title?: string }, sealed?: boolean) =>
+    buildAttestatoContent(pendingCert(declared, { lang: 'en' }), { attachments: ATTACH, timeZone: TZ, sealed })
+  const attestationEn = (timeZone = TZ, sealed?: boolean) =>
+    buildAttestatoContent(confirmedCert(undefined, { lang: 'en' }), { attachments: ATTACH, timeZone, sealed })
 
   test('the receipt is titled as a receipt and never claims an attested date', () => {
     const c = receiptEn()
@@ -232,20 +236,20 @@ describe('English documents', () => {
     expect(receiptEn({ author: 'Ada Lovelace' }).declared?.rows).toEqual([{ label: 'Author', value: 'Ada Lovelace' }])
   })
 
-  test('keeps the eIDAS limit and never makes forbidden legal claims', () => {
+  test('never mentions DigiCert unless sealed, and states the legal value plainly', () => {
     for (const c of [receiptEn({ author: 'A', title: 'T' }), attestationEn()]) {
       const text = allText(c).toLowerCase()
-      expect(text).toContain('910/2014')
-      expect(text).not.toContain('qualified timestamp')
-      expect(text).not.toContain('legally certain date')
       expect(text).not.toContain('digicert')
       expect(text).not.toContain('rfc 3161')
+      expect(c.limits.find((r) => r.label === 'Legal value')?.value).toBe(
+        'Evidence that a court may freely assess. For specific legal needs, consult a professional.',
+      )
     }
   })
 
   test('has no Italian left', () => {
     const italian = /\b(della|degli|archivio|ricevuta|attestato|dichiarati|blocco|impronta|alle)\b/i
-    for (const c of [receiptEn({ author: 'A', title: 'T' }), attestationEn(), attestationEn('UTC')]) {
+    for (const c of [receiptEn({ author: 'A', title: 'T' }), attestationEn(), attestationEn('UTC'), receiptEn(undefined, true), attestationEn(TZ, true)]) {
       expect(allText(c)).not.toMatch(italian)
     }
   })
@@ -253,4 +257,76 @@ describe('English documents', () => {
 
 test('a certificate without lang renders in Italian', () => {
   expect(buildAttestatoContent(pendingCert(), { attachments: ATTACH, timeZone: TZ }).title).toBe('Ricevuta di registrazione')
+})
+
+describe.each(LANGS)('document timestamp copy (%s)', (lang) => {
+  const en = lang === 'en'
+  const make = (kind: 'receipt' | 'attestation', sealed?: boolean) =>
+    buildAttestatoContent(kind === 'receipt' ? pendingCert(undefined, { lang }) : confirmedCert(undefined, { lang }), {
+      attachments: ATTACH,
+      timeZone: TZ,
+      sealed,
+    })
+  const SEAL = en
+    ? {
+        heading: 'Document timestamp',
+        body: 'Applied by DigiCert, a timestamping authority (TSA), when this document was issued (PAdES, RFC 3161). The authority, date/time and serial number are embedded in the document and can be checked with any PDF reader that supports digital signatures. The timestamp covers the whole document, including the SHA-256 fingerprint of the archive: any later change invalidates it.',
+      }
+    : {
+        heading: 'Marca temporale del documento',
+        body: "Apposta da DigiCert, autorità di marcatura temporale (TSA), al momento dell'emissione del documento (PAdES, RFC 3161). Autorità, data/ora e numero di serie sono incorporati nel documento e verificabili con qualsiasi lettore PDF che supporti le firme digitali. La marca copre l'intero documento, compresa l'impronta SHA-256 dell'archivio: qualsiasi modifica successiva la rende non valida.",
+      }
+  const STEP = en
+    ? 'Check the document timestamp: open this PDF in Adobe Acrobat Reader (Signatures panel).'
+    : 'Verifica la marca temporale del documento: apri questo PDF con Adobe Acrobat Reader (pannello Firme).'
+  const FOOTER = en ? 'Document with a DigiCert timestamp (PAdES, RFC 3161)' : 'Documento munito di marca temporale DigiCert (PAdES, RFC 3161)'
+  const KINDS = ['receipt', 'attestation'] as const
+
+  test.each(KINDS)('a sealed %s explains the seal in a box, a verification step and the footer', (kind) => {
+    const c = make(kind, true)
+    expect(c.seal).toEqual(SEAL)
+    // The seal check comes after the two manual checks; the "Or" alternative moves to the end.
+    expect(c.verify.steps[2]).toEqual({ title: '3.', text: STEP })
+    expect(c.verify.steps[3].title).toBe(en ? '4. Or' : '4. Oppure')
+    expect(c.sealFooter).toBe(FOOTER)
+  })
+
+  test.each(KINDS)('an unsealed %s carries none of it', (kind) => {
+    for (const c of [make(kind), make(kind, false)]) {
+      expect(c.seal).toBeUndefined()
+      expect(c.sealFooter).toBeUndefined()
+      expect(allText(c)).not.toContain(STEP)
+      expect(c.verify.steps).toHaveLength(3)
+      expect(c.verify.steps[2].title).toBe(en ? '3. Or' : '3. Oppure')
+    }
+  })
+
+  test('a sealed receipt speaks of the Bitcoin date; an unsealed one keeps its copy', () => {
+    const sealed = make('receipt', true)
+    const plain = make('receipt')
+    expect(sealed.hero.heading).toBe(
+      en ? 'Registration sent: the Bitcoin date is not attested yet' : 'Registrazione inviata: la data Bitcoin non è ancora attestata',
+    )
+    expect(sealed.statement).toContain(en ? 'It does not attest a Bitcoin date yet' : 'Non attesta ancora una data Bitcoin')
+    expect(sealed.warnings.bullets[0]).toMatch(
+      en ? /^This receipt does not attest a Bitcoin date yet\. / : /^Questa ricevuta non attesta ancora una data Bitcoin\. /,
+    )
+    expect(plain.hero.heading).toBe(en ? 'Registration sent: the date is not attested yet' : 'Registrazione inviata: la data non è ancora attestata')
+    expect(plain.statement).toContain(en ? 'It does not attest any date yet' : 'Non attesta ancora alcuna data')
+    expect(plain.warnings.bullets[0]).toMatch(en ? /^This receipt does not attest a date\. / : /^Questa ricevuta non attesta una data\. /)
+  })
+
+  test('the attestation keeps its copy when sealed, apart from the seal', () => {
+    const sealed = make('attestation', true)
+    const plain = make('attestation')
+    expect(sealed.hero).toEqual(plain.hero)
+    expect(sealed.statement).toBe(plain.statement)
+    expect(sealed.warnings).toEqual(plain.warnings)
+  })
+
+  test.each(KINDS)('no %s ever claims a qualified timestamp or a legally certain date, sealed or not', (kind) => {
+    for (const c of [make(kind), make(kind, true)]) {
+      expect(allText(c)).not.toMatch(/qualif|data certa|legally certain|910\/2014/i)
+    }
+  })
 })

@@ -26,6 +26,13 @@ export const it: ItMessages = {
       warningsBody:
         "Se estrai i file e li ricomprimi, anche senza modificarli, l'impronta cambia e questo documento non sarà più riconducibile all'archivio.",
       proves: "Solo che l'impronta è stata inviata per la registrazione. La data sarà dimostrata dall'attestato.",
+      sealed: {
+        heroHeading: 'Registrazione inviata: la data Bitcoin non è ancora attestata',
+        statement:
+          "La presente ricevuta documenta che l'impronta crittografica SHA-256 sopra indicata è stata inviata ai calendari OpenTimestamps per la registrazione sulla blockchain Bitcoin. Non attesta ancora una data Bitcoin: la data di esistenza sarà quella del blocco Bitcoin che conterrà la prova, riportata nell'attestato. L'impronta è stata calcolata esclusivamente sul dispositivo del richiedente: il contenuto del file non è mai stato trasmesso a ProofMark né a terzi.",
+        pending: (verifyAddress) =>
+          `Questa ricevuta non attesta ancora una data Bitcoin. Dopo qualche ora torna su ${verifyAddress}, carica l'archivio e questa ricevuta e scarica l'attestato. Conserva poi anche l'attestato e la sua prova Bitcoin aggiornata (.ots).`,
+      },
     },
     attestation: {
       docLabel: 'Attestato n.',
@@ -83,7 +90,8 @@ export const it: ItMessages = {
       unixComment: '# macOS / Linux',
       otsStep: "2. Verifica l'ancoraggio Bitcoin (client OpenTimestamps: opentimestamps.org)",
       upgradeComment: '# dopo la conferma, una volta',
-      otherStep: '3. Oppure',
+      otherStep: (n) => `${n}. Oppure`,
+      sealStep: 'Verifica la marca temporale del documento: apri questo PDF con Adobe Acrobat Reader (pannello Firme).',
       otherText: (verifyAddress) => `scansiona il QR code o vai su ${verifyAddress} e carica l'archivio con questo PDF.`,
       attachmentsLabel: 'File allegati a questo PDF:',
     },
@@ -103,11 +111,16 @@ export const it: ItMessages = {
         'La prova è ancorata alla blockchain Bitcoin, un registro pubblico che nessuno può modificare a posteriori. Chiunque può verificarla con OpenTimestamps senza fidarsi di ProofMark.',
       value: 'Valore',
       valueValue:
-        'Elemento di prova liberamente valutabile. Non è una validazione temporale elettronica qualificata ai sensi del Regolamento (UE) 910/2014 (eIDAS). Per esigenze legali specifiche rivolgiti a un professionista.',
+        'Elemento di prova liberamente valutabile. Per esigenze legali specifiche rivolgiti a un professionista.',
     },
     footer: {
       proof: 'La prova crittografica è il file .ots allegato a questo PDF, verificabile con OpenTimestamps',
       generated: (version) => `Generato localmente nel browser · ProofMark v${version} · open source (AGPL-3.0)`,
+      sealed: 'Documento munito di marca temporale DigiCert (PAdES, RFC 3161)',
+    },
+    seal: {
+      heading: 'Marca temporale del documento',
+      body: "Apposta da DigiCert, autorità di marcatura temporale (TSA), al momento dell'emissione del documento (PAdES, RFC 3161). Autorità, data/ora e numero di serie sono incorporati nel documento e verificabili con qualsiasi lettore PDF che supporti le firme digitali. La marca copre l'intero documento, compresa l'impronta SHA-256 dell'archivio: qualsiasi modifica successiva la rende non valida.",
     },
     sections: {
       declared: 'Dati dichiarati',
