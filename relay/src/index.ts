@@ -8,8 +8,12 @@ const TSR = 'application/timestamp-reply'
 const MAX_BODY = 1024
 const UPSTREAM_TIMEOUT_MS = 15_000
 
-/** Browser origins allowed to call the relay (the deployed site; no wildcard). */
-export const ALLOWED_ORIGINS: readonly string[] = ['https://jpaladins.github.io']
+/** Browser origins allowed to call the relay: the deployed site plus the Vite dev and preview servers (no wildcard). */
+export const ALLOWED_ORIGINS: readonly string[] = [
+  'https://jpaladins.github.io',
+  'http://localhost:5173',
+  'http://localhost:4173',
+]
 
 /** CORS headers for an allowed Origin; none otherwise, so the browser blocks the response. */
 function cors(request: Request): Record<string, string> {

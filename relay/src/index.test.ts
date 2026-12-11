@@ -17,8 +17,21 @@ const der = (n = 59) => new Uint8Array([0x30, ...new Array(n - 1).fill(1)])
 afterEach(() => vi.unstubAllGlobals())
 
 describe('tsa relay', () => {
-  test('allows the GitHub Pages origin', () => {
-    expect(ALLOWED_ORIGINS).toContain(ORIGIN)
+  test('allows exactly the site and the local dev/preview origins', () => {
+    expect(ALLOWED_ORIGINS).toEqual(['https://jpaladins.github.io', 'http://localhost:5173', 'http://localhost:4173'])
+  })
+
+  test('answers the preflight for the Vite dev origin', async () => {
+    const res = await worker.fetch(new Request(URL_, { method: 'OPTIONS', headers: { Origin: 'http://localhost:5173' } }))
+    expect(res.status).toBe(204)
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173')
+  })
+
+  test('grants CORS on the reply to the Vite preview origin', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0x30, 9]), { headers: { 'Content-Type': TSR } })))
+    const res = await worker.fetch(post(der(), TSQ, 'http://localhost:4173'))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:4173')
   })
 
   test('rejects other methods with 405', async () => {
