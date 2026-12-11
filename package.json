@@ -28,7 +28,8 @@
     "preview": "vite preview",
     "test": "vitest",
     "typecheck": "tsc -b",
-    "favicon": "node scripts/make-favicon.mjs"
+    "favicon": "node scripts/make-favicon.mjs",
+    "relay:deploy": "npx --yes wrangler@4 deploy --config relay/wrangler.toml"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
