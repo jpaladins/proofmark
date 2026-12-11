@@ -53,8 +53,16 @@ describe.each(['/proofmark/it/privacy', '/proofmark/privacy'])('privacy page at 
     const { container } = render(<PrivacyPage />)
     const text = container.textContent ?? ''
     const domains = cspDomains()
-    expect(domains.sort()).toEqual(['blockstream.info', 'eternitywall.com', 'opentimestamps.org'])
+    expect(domains.sort()).toEqual(['blockstream.info', 'eternitywall.com', 'jpaladins.com', 'opentimestamps.org'])
     for (const domain of domains) expect(text).toContain(domain)
+  })
+
+  test('names the timestamp relay and DigiCert, and never claims more than the seal gives', () => {
+    const { container } = render(<PrivacyPage />)
+    const text = container.textContent ?? ''
+    expect(text).toContain('tsa.jpaladins.com')
+    expect(text).toContain('DigiCert')
+    expect(text).not.toMatch(/qualif|data certa|legally certain/i)
   })
 
   test('discloses every value stored in the browser', () => {
@@ -66,5 +74,38 @@ describe.each(['/proofmark/it/privacy', '/proofmark/privacy'])('privacy page at 
   test('explains that the support link opens Ko-fi and loads nothing from it', () => {
     const { container } = render(<PrivacyPage />)
     expect(container.textContent).toContain('Ko-fi')
+  })
+})
+
+describe('what the timestamp relay receives', () => {
+  test.each([
+    [
+      '/proofmark/privacy',
+      'a SHA-256 hash of the PDF being issued, computed on the document before the timestamp is embedded — not the archive, not its name',
+    ],
+    [
+      '/proofmark/it/privacy',
+      "un hash SHA-256 del PDF in emissione, calcolato sul documento prima che vi sia incorporata la marca temporale — non l'archivio, non il suo nome",
+    ],
+  ])('is stated at %s', (path, wording) => {
+    window.history.replaceState(null, '', path)
+    const { container } = render(<PrivacyPage />)
+    expect(container.textContent).toContain(wording)
+  })
+})
+
+describe('personal data statement', () => {
+  test.each([
+    ['/proofmark/privacy', /processes no personal data/, 'the timestamp relay sees only the IP address and time of a timestamp request'],
+    [
+      '/proofmark/it/privacy',
+      /non tratta dati personali/,
+      "il relay per la marca temporale vede solo l'indirizzo IP e l'orario di una richiesta di marca",
+    ],
+  ])('at %s, is qualified for the timestamp relay', (path, blanket, relay) => {
+    window.history.replaceState(null, '', path)
+    const { container } = render(<PrivacyPage />)
+    expect(container.textContent).not.toMatch(blanket)
+    expect(container.textContent).toContain(relay)
   })
 })

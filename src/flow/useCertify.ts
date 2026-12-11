@@ -12,17 +12,23 @@ import {
   type StepState,
 } from './certify'
 
-// pdf-lib, fontkit and the fonts are only needed at the last step: load them on demand.
+// pdf-lib, fontkit, the fonts and the seal code (asn1js, pkijs) are only needed at the last steps:
+// load them on demand.
 export const defaultCertifyDeps: CertifyDeps = {
   hashFile,
   stampHash: (h, signal) => stampHash(h, { signal }),
   renderAttestato: async (...args) => (await import('@/core/pdf/renderAttestato')).renderAttestato(...args),
+  sealPdf: async (doc, signal) => {
+    const [{ sealPdf }, { requestTimestamp }] = await Promise.all([import('@/core/pdf/pades'), import('@/core/tsa/client')])
+    return sealPdf(doc, (h) => requestTimestamp(h, { signal }))
+  },
 }
 
 const IDLE: Record<StepId, StepState> = {
   hash: { status: 'idle' },
   ots: { status: 'idle' },
   cert: { status: 'idle' },
+  tsa: { status: 'idle' },
 }
 
 type Declared = { author?: string; title?: string }
@@ -34,22 +40,22 @@ export function useCertify(deps: CertifyDeps = defaultCertifyDeps) {
   const [error, setError] = useState<CertifyErrorCode>()
   const [running, setRunning] = useState(false)
   const controller = useRef<AbortController | undefined>(undefined)
-  const last = useRef<{ file: File; declared?: Declared; lang: Lang; resume: { sha256?: string } } | undefined>(
-    undefined,
-  )
+  const last = useRef<
+    { file: File; declared?: Declared; lang: Lang; timestamp: boolean; resume: { sha256?: string } } | undefined
+  >(undefined)
 
   const run = useCallback(
-    async (file: File, declared: Declared | undefined, lang: Lang, resume: { sha256?: string }) => {
+    async (file: File, declared: Declared | undefined, lang: Lang, timestamp: boolean, resume: { sha256?: string }) => {
       controller.current?.abort()
       const ctrl = new AbortController()
       controller.current = ctrl
-      last.current = { file, declared, lang, resume }
+      last.current = { file, declared, lang, timestamp, resume }
       setError(undefined)
       setResult(undefined)
       setRunning(true)
       try {
         const res = await runCertification(
-          { file, declared, lang },
+          { file, declared, lang, timestamp },
           deps,
           (id, s) => !ctrl.signal.aborted && setSteps((prev) => ({ ...prev, [id]: s })),
           ctrl.signal,
@@ -59,7 +65,7 @@ export function useCertify(deps: CertifyDeps = defaultCertifyDeps) {
       } catch (err) {
         if (ctrl.signal.aborted) return
         if (err instanceof CertifyError) {
-          last.current = { file, declared, lang, resume: err.resume }
+          last.current = { file, declared, lang, timestamp, resume: err.resume }
           setError(err.code)
         } else {
           setError('unexpected')
@@ -72,9 +78,9 @@ export function useCertify(deps: CertifyDeps = defaultCertifyDeps) {
   )
 
   const start = useCallback(
-    (file: File, declared: Declared | undefined, lang: Lang) => {
+    (file: File, declared: Declared | undefined, lang: Lang, timestamp: boolean) => {
       setSteps(IDLE)
-      void run(file, declared, lang, {})
+      void run(file, declared, lang, timestamp, {})
     },
     [run],
   )
@@ -82,7 +88,8 @@ export function useCertify(deps: CertifyDeps = defaultCertifyDeps) {
   /** Retries in `lang` (the page's current language), or in the language of the failed run. */
   const retry = useCallback(
     (lang?: Lang) => {
-      if (last.current) void run(last.current.file, last.current.declared, lang ?? last.current.lang, last.current.resume)
+      const prev = last.current
+      if (prev) void run(prev.file, prev.declared, lang ?? prev.lang, prev.timestamp, prev.resume)
     },
     [run],
   )

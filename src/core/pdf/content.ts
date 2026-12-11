@@ -2,7 +2,9 @@
 // so the copy can be tested without parsing PDF content streams. Two documents share the layout:
 // the receipt (ricevuta, proof still pending: no date attested) and the attestation (attestato,
 // existence attested at the time of the Bitcoin block). The copy comes from `messages(lang).pdf`, in
-// the certificate's language; certificates without `lang` are Italian.
+// the certificate's language; certificates without `lang` are Italian. A document that will carry a
+// DigiCert document timestamp (`sealed`) explains it; a sealed receipt also names the date it does not
+// attest yet as the Bitcoin date, so it never contradicts its own seal.
 import { APP_VERSION, DEVELOPER, verifyDisplayFor } from '@/core/app'
 import { certLang, type Certificate } from '@/core/cert/certificate'
 import { proofFileNames } from '@/core/cert/fileNames'
@@ -37,6 +39,10 @@ export type AttestatoContent = {
   warnings: { heading: string; body: string; bullets: string[] }
   limits: Row[]
   footer: [string, string]
+  /** Second footer line on both pages, only when sealed. */
+  sealFooter?: string
+  /** Box on page 2 explaining the DigiCert document timestamp, only when sealed. */
+  seal?: { heading: string; body: string }
   /** Right side of each page footer ("Page 1 of 2"). */
   pageLabels: [string, string]
   /** Kicker in the header of page 2. */
@@ -57,9 +63,23 @@ export function groupHash(hex: string): string {
   return hex.match(/.{1,8}/g)?.join(' ') ?? hex
 }
 
+/**
+ * The verification steps: the two manual checks (their titles carry their own numbers), then the
+ * optional ones and the closing "Or" alternative, each numbered from its position in the list.
+ */
+function numberedSteps(
+  fixed: VerifyStep[],
+  optional: ((n: number) => VerifyStep)[],
+  last: (n: number) => VerifyStep,
+): VerifyStep[] {
+  const steps = [...fixed]
+  for (const step of [...optional, last]) steps.push(step(steps.length + 1))
+  return steps
+}
+
 export function buildAttestatoContent(
   cert: Certificate,
-  opts: { attachments: { name: string; size: number }[]; timeZone?: string },
+  opts: { attachments: { name: string; size: number }[]; timeZone?: string; sealed?: boolean },
 ): AttestatoContent {
   const lang = certLang(cert)
   const locale = localeOf(lang)
@@ -72,6 +92,16 @@ export function buildAttestatoContent(
   const local = (d: Date) => `${time(d)} ${utcOffset(d, tz)}`
   const confirmed = cert.kind === 'attestato' && cert.opentimestamps.status === 'confirmed'
   const doc = confirmed ? t.attestation : t.receipt
+  const sealed = opts.sealed === true
+  // The receipt's "no date yet" lines, worded for the Bitcoin date when the document has its own timestamp.
+  const pendingCopy = sealed
+    ? t.receipt.sealed
+    : {
+        heroHeading: t.receipt.heroHeading,
+        statement: t.receipt.statement,
+        pending: t.warnings.pending,
+        proves: t.receipt.proves,
+      }
   const ots = cert.opentimestamps
   const created = new Date(cert.createdAt)
   const requested = new Date(cert.requestedAt)
@@ -142,7 +172,7 @@ export function buildAttestatoContent(
           },
           body: t.attestation.heroBody(block),
         }
-      : { heading: t.receipt.heroHeading, body: t.receipt.heroBody },
+      : { heading: pendingCopy.heroHeading, body: t.receipt.heroBody },
     qrCaption: t.qrCaption,
     ...(declaredRows.length > 0 ? { declared: { tag: t.declared.tag, rows: declaredRows } } : {}),
     subject: {
@@ -163,38 +193,42 @@ export function buildAttestatoContent(
       hash: groupHash(cert.file.sha256),
     },
     bitcoin,
-    statement: confirmed ? t.attestation.statement(blockHeading, block) : t.receipt.statement,
+    statement: confirmed ? t.attestation.statement(blockHeading, block) : pendingCopy.statement,
     verify: {
       intro: t.verify.intro,
-      steps: [
-        {
-          title: t.verify.hashStep,
-          code: [t.verify.windowsComment, `certutil -hashfile "${name}" SHA256`, t.verify.unixComment, `shasum -a 256 "${name}"`],
-        },
-        {
-          title: t.verify.otsStep,
-          code: [
-            ...(confirmed ? [] : [`ots upgrade "${files.ots}"   ${t.verify.upgradeComment}`]),
-            `ots verify "${files.ots}" -f "${name}"`,
-          ],
-        },
-        { title: t.verify.otherStep, text: t.verify.otherText(verifyAddress) },
-      ],
+      steps: numberedSteps(
+        [
+          {
+            title: t.verify.hashStep,
+            code: [t.verify.windowsComment, `certutil -hashfile "${name}" SHA256`, t.verify.unixComment, `shasum -a 256 "${name}"`],
+          },
+          {
+            title: t.verify.otsStep,
+            code: [
+              ...(confirmed ? [] : [`ots upgrade "${files.ots}"   ${t.verify.upgradeComment}`]),
+              `ots verify "${files.ots}" -f "${name}"`,
+            ],
+          },
+        ],
+        sealed ? [(n) => ({ title: `${n}.`, text: t.verify.sealStep })] : [],
+        (n) => ({ title: t.verify.otherStep(n), text: t.verify.otherText(verifyAddress) }),
+      ),
       attachmentsLabel: t.verify.attachmentsLabel,
       attachments: opts.attachments.map((a) => `${a.name} · ${formatBytes(a.size, lang)}`),
     },
     warnings: {
       heading: t.warnings.heading,
       body: doc.warningsBody,
-      bullets: [...(confirmed ? [] : [t.warnings.pending(verifyAddress)]), doc.keepTogether, t.warnings.copies, t.warnings.noRename],
+      bullets: [...(confirmed ? [] : [pendingCopy.pending(verifyAddress)]), doc.keepTogether, t.warnings.copies, t.warnings.noRename],
     },
     limits: [
-      { label: t.limits.proves, value: doc.proves },
+      { label: t.limits.proves, value: confirmed ? doc.proves : pendingCopy.proves },
       { label: t.limits.notProves, value: t.limits.notProvesValue },
       { label: t.limits.blockchain, value: t.limits.blockchainValue },
       { label: t.limits.value, value: t.limits.valueValue },
     ],
     footer: [t.footer.proof, t.footer.generated(APP_VERSION)],
+    ...(sealed ? { sealFooter: t.footer.sealed, seal: { heading: t.seal.heading, body: t.seal.body } } : {}),
     pageLabels: [t.pageOf(1, 2), t.pageOf(2, 2)],
     page2Heading: t.page2Heading,
     sections: t.sections,

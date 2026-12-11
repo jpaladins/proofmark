@@ -47,13 +47,15 @@ describe('renderAttestato', () => {
   })
 
   test.each(
-    LANGS.flatMap((lang) => [
-      ['receipt', lang, () => worstCaseCert({ lang }), PENDING_OTS] as const,
-      ['attestation', lang, () => confirmedCert({ author: 'W'.repeat(120), title: 'M'.repeat(120) }, { lang }), CONFIRMED_OTS] as const,
-      ['long-named attestation', lang, () => worstCaseAttestation({ lang }), CONFIRMED_OTS] as const,
-    ]),
-  )('keeps the longest accepted inputs clear of the footer (%s, %s)', async (_kind, _lang, make, ots) => {
-    const doc = await renderAttestato(make(), { ots }, { fonts })
+    LANGS.flatMap((lang) =>
+      [false, true].flatMap((sealed) => [
+        ['receipt', lang, sealed, () => worstCaseCert({ lang }), PENDING_OTS] as const,
+        ['attestation', lang, sealed, () => confirmedCert({ author: 'W'.repeat(120), title: 'M'.repeat(120) }, { lang }), CONFIRMED_OTS] as const,
+        ['long-named attestation', lang, sealed, () => worstCaseAttestation({ lang }), CONFIRMED_OTS] as const,
+      ]),
+    ),
+  )('keeps the longest accepted inputs clear of the footer (%s, %s, sealed: %s)', async (_kind, _lang, sealed, make, ots) => {
+    const doc = await renderAttestato(make(), { ots }, { fonts, sealed })
     const saved = await PDFDocument.load(await doc.save())
     for (const page of saved.getPages()) {
       // The footer rule sits at y = 46 and its text at y = 34; content boxes need room above the rule.
@@ -61,6 +63,21 @@ describe('renderAttestato', () => {
       expect(body.length).toBeGreaterThan(20)
       expect(Math.min(...body)).toBeGreaterThanOrEqual(60)
     }
+  })
+
+  test.each(LANGS)('draws the document timestamp box and footer line only when sealed (%s)', async (lang) => {
+    const runs = async (sealed?: boolean) => {
+      const doc = await renderAttestato(pendingCert(undefined, { lang }), { ots: PENDING_OTS }, { fonts, sealed })
+      const saved = await PDFDocument.load(await doc.save())
+      return saved.getPages().map((p) => textBaselines(p))
+    }
+    const [plain, sealed] = [await runs(), await runs(true)]
+    // The seal footer line sits below the footer text (y < 34) on both pages.
+    for (const page of plain) expect(Math.min(...page)).toBeGreaterThanOrEqual(34)
+    for (const page of sealed) expect(Math.min(...page)).toBeLessThan(34)
+    // Page 1 keeps its layout; page 2 gains the box and the extra verification step.
+    expect(sealed[0].filter((y) => y > 46)).toEqual(plain[0].filter((y) => y > 46))
+    expect(sealed[1].length).toBeGreaterThan(plain[1].length + 5)
   })
 
   test('survives characters the fonts cannot draw (emoji, CJK)', async () => {

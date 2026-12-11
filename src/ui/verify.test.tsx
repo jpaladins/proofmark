@@ -6,6 +6,7 @@ import type { Certificate } from '@/core/cert/certificate'
 import { buildAttestato } from '@/flow/verify'
 import { BLOCK_358391, CONFIRMED_OTS, confirmedCert, PENDING_HASH, PENDING_OTS, pendingCert } from '@/test/certFixtures'
 import type { Check } from '@/core/verify/check'
+import { messages } from '@/i18n'
 import { downloadBytes } from './download'
 import { VerifyPage, type VerifyPageDeps } from './pages/VerifyPage'
 
@@ -36,6 +37,7 @@ function fakeDeps(over: Partial<VerifyPageDeps> = {}): VerifyPageDeps {
       pdf: new Uint8Array([1]),
       json: '{}',
       ots: new Uint8Array([2]),
+      sealed: false,
     })),
     ...over,
   }
@@ -195,7 +197,7 @@ test('the attestation follows the language of the receipt, not of the page', asy
       check: { id: 'bitcoin', status: 'ok', label: 'Confermato nel blocco #358391' } as Check,
       upgraded: { ots: CONFIRMED_OTS, ...BLOCK_358391 },
     })),
-    buildAttestato: (ev, upgraded) => buildAttestato(ev, upgraded, { renderAttestato }),
+    buildAttestato: (ev, upgraded, opts) => buildAttestato(ev, upgraded, { renderAttestato }, opts),
   })
   render(<VerifyPage deps={deps} />)
   await user.upload(zipInput(), zip())
@@ -206,4 +208,78 @@ test('the attestation follows the language of the receipt, not of the page', asy
   await user.click(await screen.findByRole('button', { name: 'Scarica attestato PDF' }))
   expect(vi.mocked(downloadBytes).mock.calls[0][1]).toMatch(/_attestation\.pdf$/)
   expect(renderAttestato.mock.calls[0][0]).toMatchObject({ kind: 'attestato', lang: 'en' })
+})
+
+describe('DigiCert timestamp on the attestation', () => {
+  const confirmed = () =>
+    vi.fn(async () => ({
+      check: { id: 'bitcoin', status: 'ok', label: 'Confermato nel blocco #123' } as Check,
+      upgraded: { ots: new Uint8Array([2]), block: 123, blockTime: new Date() },
+    }))
+  const box = () => screen.getByRole('checkbox', { name: 'Aggiungi marca temporale DigiCert al documento' })
+
+  async function reachGenerate(deps: VerifyPageDeps) {
+    const user = userEvent.setup()
+    render(<VerifyPage deps={deps} />)
+    await user.upload(zipInput(), zip())
+    await user.upload(evidenceInput(), json())
+    await user.click(screen.getByRole('button', { name: 'Verifica' }))
+    await user.click(await screen.findByRole('button', { name: 'Controlla conferma Bitcoin (richiede connessione)' }))
+    await screen.findByRole('button', { name: 'Genera attestato' })
+    return user
+  }
+
+  test('is offered checked by default next to the generate button, and seals when kept', async () => {
+    const deps = fakeDeps({
+      checkBitcoin: confirmed(),
+      buildAttestato: vi.fn(async () => ({
+        certificate: confirmedCert(),
+        pdf: new Uint8Array([1]),
+        json: '{}',
+        ots: new Uint8Array([2]),
+        sealed: true,
+      })),
+    })
+    const user = await reachGenerate(deps)
+    const button = screen.getByRole('button', { name: 'Genera attestato' })
+    expect(box()).toBeChecked()
+    expect(button.parentElement).toContainElement(box())
+    await user.click(button)
+    await screen.findByRole('button', { name: 'Scarica attestato PDF' })
+    expect(vi.mocked(deps.buildAttestato).mock.calls[0][2]).toEqual({ timestamp: true })
+    expect(screen.queryByText(messages('it').errors.timestamp)).toBeNull()
+  })
+
+  test('unchecked, asks for no timestamp and shows no warning', async () => {
+    const deps = fakeDeps({ checkBitcoin: confirmed() })
+    const user = await reachGenerate(deps)
+    await user.click(box())
+    await user.click(screen.getByRole('button', { name: 'Genera attestato' }))
+    await screen.findByRole('button', { name: 'Scarica attestato PDF' })
+    expect(vi.mocked(deps.buildAttestato).mock.calls[0][2]).toEqual({ timestamp: false })
+    expect(screen.queryByText(messages('it').errors.timestamp)).toBeNull()
+  })
+
+  test('warns when the timestamp was asked for but could not be added', async () => {
+    const deps = fakeDeps({ checkBitcoin: confirmed() })
+    const user = await reachGenerate(deps)
+    await user.click(screen.getByRole('button', { name: 'Genera attestato' }))
+    await screen.findByRole('button', { name: 'Scarica attestato PDF' })
+    expect(screen.getByText(messages('it').errors.timestamp)).toBeInTheDocument()
+  })
+
+  test('a failed seal check is shown but still allows the attestation', async () => {
+    const deps = fakeDeps({
+      checkBitcoin: confirmed(),
+      verifyOffline: vi.fn(async () => [
+        ...OK,
+        { id: 'pdf-seal', status: 'fail', label: 'Il documento è stato modificato dopo la marca temporale' } as Check,
+      ]),
+    })
+    await reachGenerate(deps)
+    const list = screen.getByRole('list', { name: 'Esito della verifica' })
+    expect(list).toHaveTextContent('Il documento è stato modificato dopo la marca temporale')
+    expect(list).toHaveTextContent('Non superato')
+    expect(screen.getByRole('button', { name: 'Genera attestato' })).toBeEnabled()
+  })
 })

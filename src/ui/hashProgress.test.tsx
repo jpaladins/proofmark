@@ -67,7 +67,12 @@ test.each([
 test('the Certify page shows the progress panel while a large file is hashed', async () => {
   const slow = slowHash()
   const doc = { save: vi.fn(async () => new Uint8Array([1])) } as unknown as PDFDocument
-  const deps: CertifyDeps = { hashFile: slow.hashFile, stampHash: vi.fn(async () => PENDING_OTS), renderAttestato: vi.fn(async () => doc) }
+  const deps: CertifyDeps = {
+    hashFile: slow.hashFile,
+    stampHash: vi.fn(async () => PENDING_OTS),
+    renderAttestato: vi.fn(async () => doc),
+    sealPdf: vi.fn(async () => new Uint8Array([1])),
+  }
   const user = userEvent.setup()
   render(<CertifyPage deps={deps} />)
   await user.upload(screen.getByLabelText('Seleziona archivio .zip'), new File([PK], 'grande.zip'))

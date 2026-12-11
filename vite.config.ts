@@ -57,6 +57,8 @@ export default defineConfig({
     setupFiles: ['src/test/setup.ts'],
     include: [
       'src/**/*.test.{ts,tsx}',
+      // The Cloudflare Worker relay (deployed separately, never bundled into the site).
+      'relay/**/*.test.ts',
       // Dev-only renderers (e.g. sample PDFs): PM_SAMPLES=1 npx vitest run scripts
       ...(process.env.PM_SAMPLES ? ['scripts/**/*.test.ts'] : []),
     ],

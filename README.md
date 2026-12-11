@@ -34,6 +34,12 @@ The **Verify** page also checks the archive against a receipt or an attestation.
 
 > The archive is never uploaded. Only a non-reversible derivative of the fingerprint leaves the browser, sent to the OpenTimestamps calendars.
 
+## Document timestamp
+
+With **Add a DigiCert timestamp to the document** checked (the default, on both Certify and Verify), the receipt or attestation PDF is sealed with an RFC 3161 document timestamp from DigiCert's public timestamp authority (PAdES, `/DocTimeStamp`). The seal covers the whole PDF, including the archive's fingerprint printed in it, so any later change to the document is detectable. Adobe Acrobat Reader shows the authority, date/time and serial number in its Signatures panel, and the Verify page checks the seal.
+
+The browser sends only a SHA-256 hash of the PDF being issued, through ProofMark's relay at `tsa.jpaladins.com` (a Cloudflare Worker in `relay/` that stores nothing), because DigiCert's timestamp authority is HTTP-only and cannot be called from the page. If the relay or DigiCert cannot be reached, the document is issued without the seal and the page says so. The Bitcoin block date remains the date of existence.
+
 ## Languages
 
 The site comes in English (the default) and Italian.
@@ -58,18 +64,19 @@ Receipts and attestations are a PDF plus a JSON file. The JSON identifies itself
 
 ## Architecture
 
-The site is 100% static: there is no server-side code.
+The site is static. The only server-side code is the timestamp relay in `relay/`, which forwards timestamp requests to DigiCert.
 
 ```
 Browser
 ├─ React UI (Vite, TS, Tailwind)
 ├─ hash.worker.ts   chunked SHA-256 (hash-wasm)
 ├─ core/ots/        OpenTimestamps client ──────▶ OpenTimestamps calendars (CORS)
-├─ core/pdf/        receipt and attestation (pdf-lib)
+├─ core/pdf/        receipt and attestation (pdf-lib), PAdES seal
+├─ core/tsa/        RFC 3161 client ──(optional)──▶ tsa.jpaladins.com (relay/) ──▶ DigiCert TSA
 └─ flow/verify.ts   verification ─────(online)──▶ blockstream.info (Bitcoin blocks)
 ```
 
-- `src/core/`: pure, tested logic. Contains `hash/`, `ots/` (native OpenTimestamps codec and client), `pdf/` and `cert/` (receipt/attestation model).
+- `src/core/`: pure, tested logic. Contains `hash/`, `ots/` (native OpenTimestamps codec and client), `pdf/`, `tsa/` and `trust/` (RFC 3161 client and the pinned DigiCert root) and `cert/` (receipt/attestation model).
 - `src/flow/`: certification and verification sequences. `src/ui/`: user interface.
 - The CSP is inserted as a `<meta>` tag at build time (`src/csp.ts`), because GitHub Pages does not allow custom headers.
 

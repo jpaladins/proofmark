@@ -1,10 +1,14 @@
 // @vitest-environment node
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
+import type { PDFDocument } from 'pdf-lib'
 import { certLang, serializeCertificate, type Certificate } from '@/core/cert/certificate'
 import { OtsError } from '@/core/ots/format'
 import { buildAttestatoContent } from '@/core/pdf/content'
 import { upgradeOts } from '@/core/ots/ots'
+import { sealPdf } from '@/core/pdf/pades'
 import { renderAttestato } from '@/core/pdf/renderAttestato'
+import { parseTimeStampToken } from '@/core/tsa/rfc3161'
+import { makeTestTsa } from '@/test/testTsa'
 import {
   BLOCK_358391,
   CONFIRMED_HASH,
@@ -15,7 +19,7 @@ import {
   pendingCert,
   testFonts,
 } from '@/test/certFixtures'
-import { buildAttestato, checkBitcoin, EvidenceError, loadEvidence, verifyOffline } from './verify'
+import { buildAttestato, checkBitcoin, EvidenceError, loadEvidence, offlineVerified, verifyOffline } from './verify'
 
 // A serialized timestamp holding a single Bitcoin attestation at height 123.
 const BITCOIN_123 = new Uint8Array([0x00, 0x05, 0x88, 0x96, 0x0d, 0x73, 0xd7, 0x19, 0x01, 0x01, 0x7b])
@@ -26,12 +30,27 @@ let receiptJson: File
 let receiptPdf: File
 let attestationJson: File
 let upgradedOts: Uint8Array<ArrayBuffer>
+let tsa: Awaited<ReturnType<typeof makeTestTsa>>
+let sealedReceipt: File
+let sealToken: Uint8Array<ArrayBuffer>
 
 beforeAll(async () => {
   receiptJson = asJson(pendingCert())
   const doc = await renderAttestato(pendingCert(), { ots: PENDING_OTS }, { fonts })
   receiptPdf = new File([new Uint8Array(await doc.save())], 'opera_ricevuta.pdf', { type: 'application/pdf' })
   attestationJson = asJson(confirmedCert(), 'hello_attestato.json')
+  tsa = await makeTestTsa()
+  const sealedDoc = await renderAttestato(pendingCert(), { ots: PENDING_OTS }, { fonts, sealed: true })
+  const sealedBytes = await sealPdf(
+    sealedDoc,
+    async (hex) => {
+      const r = await tsa.timestamp(hex)
+      sealToken = r.token
+      return r
+    },
+    { trustPem: tsa.trustPem },
+  )
+  sealedReceipt = new File([sealedBytes], 'opera_ricevuta.pdf', { type: 'application/pdf' })
   upgradedOts = (await upgradeOts(PENDING_OTS, { fetchImpl: (async () => new Response(BITCOIN_123)) as unknown as typeof fetch })).ots
 }, 30_000)
 
@@ -161,7 +180,7 @@ test('buildAttestato issues the attestation with the block data from the blockch
   const blockTime = new Date('2026-10-18T14:02:00Z')
   const out = await buildAttestato(ev, { ots: upgradedOts, block: 123, blockTime }, {
     renderAttestato: (c, p) => renderAttestato(c, p, { fonts }),
-  })
+  }, { timestamp: false })
   expect(out.certificate.kind).toBe('attestato')
   expect(out.certificate.id).toBe(ev.cert.id)
   expect(out.certificate.file.sha256).toBe(PENDING_HASH)
@@ -228,7 +247,7 @@ test('an Italian receipt without a language is turned into an Italian attestatio
       rendered.push(c)
       return renderAttestato(c, p, { fonts })
     },
-  })
+  }, { timestamp: false })
   expect(certLang(out.certificate)).toBe('it')
   expect(certLang(rendered[0])).toBe('it')
   expect(buildAttestatoContent(out.certificate, { attachments: [], timeZone: 'UTC' }).title).toBe('Attestato di Esistenza Digitale')
@@ -237,4 +256,158 @@ test('an Italian receipt without a language is turned into an Italian attestatio
 test('serializeCertificate output is accepted by loadEvidence', async () => {
   const ev = await loadEvidence(new File([serializeCertificate(confirmedCert())], 'x.json'), 'it')
   expect(ev.ots).toEqual(CONFIRMED_OTS)
+})
+
+describe('document timestamp', () => {
+  const withTz = async <T>(tz: string, fn: () => Promise<T>): Promise<T> => {
+    const previous = process.env.TZ
+    process.env.TZ = tz
+    try {
+      return await fn()
+    } finally {
+      if (previous === undefined) delete process.env.TZ
+      else process.env.TZ = previous
+    }
+  }
+
+  test('verifies a sealed PDF', async () => {
+    const ev = await loadEvidence(sealedReceipt, 'en')
+    const checks = await withTz('Europe/Rome', () => verifyOffline(PENDING_HASH, ev, 'en', { trustPem: tsa.trustPem }))
+    expect(checks.map((c) => [c.id, c.status])).toEqual([
+      ['hash', 'ok'],
+      ['ots-hash', 'ok'],
+      ['meta', 'warn'],
+      ['pdf-seal', 'ok'],
+    ])
+    const seal = checks[3]
+    expect(seal.label).toBe('DigiCert document timestamp valid')
+    const genTime = parseTimeStampToken(sealToken).genTime
+    const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Europe/Rome' }).format(genTime)
+    expect(seal.detail).toMatch(new RegExp(`^${date}, \\d{2}:\\d{2} UTC\\+[12]$`))
+    expect(offlineVerified(checks)).toBe(true)
+
+    const it = await verifyOffline(PENDING_HASH, ev, 'it', { trustPem: tsa.trustPem })
+    expect(it[3].label).toBe('Marca temporale DigiCert del documento valida')
+  })
+
+  test('reports a tampered sealed PDF without blocking the attestation', async () => {
+    const ev = await loadEvidence(sealedReceipt, 'en')
+    const tampered = new Uint8Array(ev.pdf!)
+    tampered[20] ^= 0x01
+    const checks = await verifyOffline(PENDING_HASH, { ...ev, pdf: tampered }, 'en', { trustPem: tsa.trustPem })
+    expect(checks.find((c) => c.id === 'pdf-seal')).toMatchObject({
+      status: 'fail',
+      label: 'The document was modified after its timestamp',
+    })
+    // The attestation takes hash and date from the proof and the blockchain, not from the PDF.
+    expect(offlineVerified(checks)).toBe(true)
+    const it = await verifyOffline(PENDING_HASH, { ...ev, pdf: tampered }, 'it', { trustPem: tsa.trustPem })
+    expect(it.find((c) => c.id === 'pdf-seal')?.label).toBe('Il documento è stato modificato dopo la marca temporale')
+  })
+
+  test('reports a seal from an untrusted authority as not valid', async () => {
+    const other = await makeTestTsa()
+    const checks = await verifyOffline(PENDING_HASH, await loadEvidence(sealedReceipt, 'en'), 'en', { trustPem: other.trustPem })
+    expect(checks.find((c) => c.id === 'pdf-seal')).toMatchObject({ status: 'fail', label: 'The document timestamp is not valid' })
+    const it = await verifyOffline(PENDING_HASH, await loadEvidence(sealedReceipt, 'it'), 'it', { trustPem: other.trustPem })
+    expect(it.find((c) => c.id === 'pdf-seal')?.label).toBe('La marca temporale del documento non è valida')
+  }, 30_000)
+
+  test('a seal that cannot be checked is a warning, not a failed verification', async () => {
+    const ev = await loadEvidence(sealedReceipt, 'en')
+    const verifyPdfSeal = vi.fn(async () => Promise.reject(new Error('chunk failed to load')))
+    const checks = await verifyOffline(PENDING_HASH, ev, 'en', { verifyPdfSeal })
+    expect(verifyPdfSeal).toHaveBeenCalled()
+    expect(checks.map((c) => [c.id, c.status])).toEqual([
+      ['hash', 'ok'],
+      ['ots-hash', 'ok'],
+      ['meta', 'warn'],
+      ['pdf-seal', 'warn'],
+    ])
+    expect(checks[3].label).toBe('The document timestamp could not be checked')
+    expect(offlineVerified(checks)).toBe(true)
+    const it = await verifyOffline(PENDING_HASH, ev, 'it', { verifyPdfSeal })
+    expect(it[3].label).toBe('Non è stato possibile controllare la marca temporale del documento')
+  })
+
+  test('does not load the seal verifier for a PDF without a document timestamp', async () => {
+    const verifyPdfSeal = vi.fn(async () => ({ kind: 'invalid' }) as const)
+    const checks = await verifyOffline(PENDING_HASH, await loadEvidence(receiptPdf, 'en'), 'en', { verifyPdfSeal })
+    expect(verifyPdfSeal).not.toHaveBeenCalled()
+    expect(checks.map((c) => c.id)).toEqual(['hash', 'ots-hash', 'meta'])
+  })
+
+  test('adds no seal check for unsealed evidence', async () => {
+    for (const file of [receiptPdf, receiptJson]) {
+      const checks = await verifyOffline(PENDING_HASH, await loadEvidence(file, 'en'), 'en', { trustPem: tsa.trustPem })
+      expect(checks.map((c) => c.id)).toEqual(['hash', 'ots-hash', 'meta'])
+    }
+  })
+})
+
+describe('buildAttestato with a document timestamp', () => {
+  const blockTime = new Date('2026-10-18T14:02:00Z')
+  const fakeDoc = { save: vi.fn(async () => new Uint8Array([9, 9, 9])) } as unknown as PDFDocument
+  const SEALED = new Uint8Array([7, 7, 7])
+
+  test('seals the attestation when asked', async () => {
+    const render = vi.fn(async () => fakeDoc)
+    const seal = vi.fn(async () => SEALED)
+    const out = await buildAttestato(
+      await loadEvidence(receiptJson, 'en'),
+      { ots: upgradedOts, block: 123, blockTime },
+      { renderAttestato: render, sealPdf: seal },
+      { timestamp: true },
+    )
+    expect(out.pdf).toEqual(SEALED)
+    expect(out.sealed).toBe(true)
+    expect(render).toHaveBeenCalledTimes(1)
+    expect((render.mock.calls[0] as unknown[])[2]).toEqual({ sealed: true })
+    expect(seal).toHaveBeenCalledWith(fakeDoc)
+  })
+
+  test('does not call DigiCert when unchecked', async () => {
+    const render = vi.fn(async () => fakeDoc)
+    const seal = vi.fn(async () => SEALED)
+    const out = await buildAttestato(
+      await loadEvidence(receiptJson, 'en'),
+      { ots: upgradedOts, block: 123, blockTime },
+      { renderAttestato: render, sealPdf: seal },
+      { timestamp: false },
+    )
+    expect(seal).not.toHaveBeenCalled()
+    expect(out.sealed).toBe(false)
+    expect(out.pdf).toEqual(new Uint8Array([9, 9, 9]))
+    expect((render.mock.calls[0] as unknown[])[2]).toEqual({ sealed: false })
+  })
+
+  test('falls back to an unsealed attestation when the relay fails', async () => {
+    const render = vi.fn(async () => fakeDoc)
+    const out = await buildAttestato(
+      await loadEvidence(receiptJson, 'en'),
+      { ots: upgradedOts, block: 123, blockTime },
+      { renderAttestato: render, sealPdf: vi.fn(async () => Promise.reject(new Error('relay down'))) },
+      { timestamp: true },
+    )
+    expect(out.sealed).toBe(false)
+    expect(out.pdf).toEqual(new Uint8Array([9, 9, 9]))
+    expect(render).toHaveBeenCalledTimes(2)
+    expect((render.mock.calls[1] as unknown[])[2]).toEqual({ sealed: false })
+  })
+
+  test('aborts during the timestamp step', async () => {
+    await expect(
+      buildAttestato(
+        await loadEvidence(receiptJson, 'en'),
+        { ots: upgradedOts, block: 123, blockTime },
+        {
+          renderAttestato: async () => fakeDoc,
+          sealPdf: async () => {
+            throw new DOMException('Aborted', 'AbortError')
+          },
+        },
+        { timestamp: true },
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
 })

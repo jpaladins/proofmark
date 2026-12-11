@@ -1,6 +1,7 @@
 // Verification of an archive against a ProofMark receipt or attestation (PDF or JSON).
 // The offline checks tie the archive to the OpenTimestamps proof. The date only ever comes from
 // the blockchain (checkBitcoin, online, user-triggered): the JSON's block fields are never trusted.
+// A PDF may also carry a DigiCert document timestamp, checked offline against the pinned root.
 import type { PDFDocument } from 'pdf-lib'
 import { base64ToBytes } from '@/core/base64'
 import {
@@ -14,7 +15,9 @@ import type { Bytes } from '@/core/hash/sha256'
 import { OtsError } from '@/core/ots/format'
 import { inspectOts, upgradeOts, verifyOtsOnline, type OtsInfo } from '@/core/ots/ots'
 import type { FontBytes } from '@/core/pdf/fonts'
+import type { SealStatus } from '@/core/pdf/pades'
 import type { Check } from '@/core/verify/check'
+import { renderMaybeSealed, type CertifyDeps } from '@/flow/certify'
 import { utcOffset } from '@/core/time'
 import { localeOf, messages, type Lang } from '@/i18n'
 
@@ -85,7 +88,44 @@ function inspect(ots: Uint8Array): OtsInfo | undefined {
   }
 }
 
-export async function verifyOffline(zipSha256: string, ev: Evidence, lang: Lang): Promise<Check[]> {
+export type SealVerifier = (pdf: Uint8Array, opts: { trustPem?: string }) => Promise<SealStatus>
+
+/**
+ * The document timestamp check, or none when the PDF carries no seal. pades (and pkijs with it) is
+ * loaded only for PDF evidence that names an RFC 3161 document timestamp. `trustPem` replaces the
+ * pinned DigiCert root in tests. If the check itself cannot run (e.g. the chunk fails to load
+ * offline), it is reported as a warning.
+ */
+async function sealCheck(pdf: Bytes, lang: Lang, opts: VerifyOfflineOpts): Promise<Check | undefined> {
+  if (!new TextDecoder('latin1').decode(pdf).includes('/ETSI.RFC3161')) return undefined
+  const t = messages(lang).flow.checks
+  let status: SealStatus
+  try {
+    const verify = opts.verifyPdfSeal ?? (await import('@/core/pdf/pades')).verifyPdfSeal
+    status = await verify(pdf, opts.trustPem === undefined ? {} : { trustPem: opts.trustPem })
+  } catch {
+    return { id: 'pdf-seal', status: 'warn', label: t.sealUnchecked }
+  }
+  switch (status.kind) {
+    case 'none':
+      return undefined
+    case 'valid':
+      return { id: 'pdf-seal', status: 'ok', label: t.sealOk, detail: fmtDate(status.genTime, lang) }
+    case 'modified':
+      return { id: 'pdf-seal', status: 'fail', label: t.sealModified }
+    case 'invalid':
+      return { id: 'pdf-seal', status: 'fail', label: t.sealInvalid }
+  }
+}
+
+export type VerifyOfflineOpts = { trustPem?: string; verifyPdfSeal?: SealVerifier }
+
+export async function verifyOffline(
+  zipSha256: string,
+  ev: Evidence,
+  lang: Lang,
+  opts: VerifyOfflineOpts = {},
+): Promise<Check[]> {
   const t = messages(lang).flow.checks
   const expected = ev.cert.file.sha256
   const checks: Check[] = [
@@ -125,12 +165,20 @@ export async function verifyOffline(zipSha256: string, ev: Evidence, lang: Lang)
   } else {
     checks.push({ id: 'meta', status: 'fail', label: t.attestationBlockDiffers })
   }
+  if (ev.pdf) {
+    const seal = await sealCheck(ev.pdf, lang, opts)
+    if (seal) checks.push(seal)
+  }
   return checks
 }
 
-/** True when offline verification found nothing wrong (a receipt's pending date is expected). */
+/**
+ * True when offline verification found nothing wrong (a receipt's pending date is expected). The
+ * document timestamp is shown but does not count: the attestation takes hash and date from the
+ * proof and the blockchain, never from the PDF.
+ */
 export function offlineVerified(checks: Check[]): boolean {
-  return checks.every((c) => c.status === 'ok' || (c.id === 'meta' && c.status === 'warn'))
+  return checks.every((c) => c.id === 'pdf-seal' || c.status === 'ok' || (c.id === 'meta' && c.status === 'warn'))
 }
 
 export type BitcoinDeps = {
@@ -184,21 +232,31 @@ export async function checkBitcoin(
 }
 
 export type AttestatoDeps = {
-  renderAttestato: (cert: Certificate, proofs: { ots: Uint8Array }, opts?: { fonts?: FontBytes }) => Promise<PDFDocument>
+  renderAttestato: (
+    cert: Certificate,
+    proofs: { ots: Uint8Array },
+    opts?: { fonts?: FontBytes; sealed?: boolean },
+  ) => Promise<PDFDocument>
 }
 
 /**
  * Issues the attestation for a verified receipt. The block number and time come from the online
- * check and the hash from the proof itself, never from the uploaded certificate.
+ * check and the hash from the proof itself, never from the uploaded certificate. With `timestamp`
+ * the PDF is sealed by DigiCert, falling back to an unsealed attestation if that fails.
  */
 export async function buildAttestato(
   ev: Evidence,
   upgraded: { ots: Bytes; block: number; blockTime: Date },
-  deps: AttestatoDeps,
-): Promise<{ certificate: Certificate; pdf: Bytes; json: string; ots: Bytes }> {
+  deps: AttestatoDeps & { sealPdf?: CertifyDeps['sealPdf'] },
+  opts: { timestamp: boolean },
+): Promise<{ certificate: Certificate; pdf: Bytes; json: string; ots: Bytes; sealed: boolean }> {
   const digest = inspectOts(upgraded.ots).digestHex
   const base: Certificate = { ...ev.cert, file: { ...ev.cert.file, sha256: digest } }
   const certificate = confirmCertificate(base, upgraded.ots, upgraded)
-  const pdf = new Uint8Array(await (await deps.renderAttestato(certificate, { ots: upgraded.ots })).save())
-  return { certificate, pdf, json: serializeCertificate(certificate), ots: upgraded.ots }
+  const { sealPdf } = deps
+  const { pdf, sealed } = await renderMaybeSealed(
+    (s) => deps.renderAttestato(certificate, { ots: upgraded.ots }, { sealed: s }),
+    opts.timestamp && sealPdf ? (doc) => sealPdf(doc) : undefined,
+  )
+  return { certificate, pdf, json: serializeCertificate(certificate), ots: upgraded.ots, sealed }
 }

@@ -1,5 +1,6 @@
-// The three-step certification run: hash → Bitcoin anchor (OpenTimestamps) → receipt.
-// The anchor is the only proof of time, so it is mandatory: without it no receipt is issued.
+// The certification run: hash → Bitcoin anchor (OpenTimestamps) → receipt → optional DigiCert seal.
+// The anchor is the only proof of time, so it is mandatory: without it no receipt is issued. The
+// seal is a convenience; if it fails the receipt is issued without it.
 import type { PDFDocument } from 'pdf-lib'
 import { buildCertificate, serializeCertificate, type Certificate } from '@/core/cert/certificate'
 import type { Bytes } from '@/core/hash/sha256'
@@ -8,9 +9,9 @@ import { inspectOts } from '@/core/ots/ots'
 import type { FontBytes } from '@/core/pdf/fonts'
 import { messages, type Lang, type Messages } from '@/i18n'
 
-export type StepId = 'hash' | 'ots' | 'cert'
+export type StepId = 'hash' | 'ots' | 'cert' | 'tsa'
 /** Why a certification stopped: a key of the `errors` dictionary section. */
-export type CertifyErrorCode = 'hashRead' | 'ots' | 'otsMismatch' | 'pdf' | 'unexpected'
+export type CertifyErrorCode = 'hashRead' | 'ots' | 'otsMismatch' | 'pdf' | 'timestamp' | 'unexpected'
 /**
  * What a step says under its name, as data rather than text, so that it can be shown in whatever
  * language the page is in when it renders (the language can change while a certification runs).
@@ -32,6 +33,8 @@ export type CertifyResult = {
   pdf: Bytes
   json: string
   ots: Bytes
+  /** Whether the PDF carries the DigiCert document timestamp. */
+  sealed: boolean
   /** When it is worth coming back for the Bitcoin confirmation. */
   reminderAfter: Date
 }
@@ -39,7 +42,13 @@ export type CertifyResult = {
 export type CertifyDeps = {
   hashFile: (file: File, onProgress: (p: HashProgress) => void, signal?: AbortSignal) => Promise<string>
   stampHash: (sha256Hex: string, signal?: AbortSignal) => Promise<Bytes>
-  renderAttestato: (cert: Certificate, proofs: { ots: Uint8Array }, opts?: { fonts?: FontBytes }) => Promise<PDFDocument>
+  renderAttestato: (
+    cert: Certificate,
+    proofs: { ots: Uint8Array },
+    opts?: { fonts?: FontBytes; sealed?: boolean },
+  ) => Promise<PDFDocument>
+  /** Seals the rendered document with a DigiCert document timestamp and returns the PDF bytes. */
+  sealPdf: (doc: PDFDocument, signal?: AbortSignal) => Promise<Bytes>
 }
 
 export const REMINDER_DELAY_MS = 3 * 3600_000
@@ -69,8 +78,33 @@ const throwIfAborted = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
 }
 
+const isAbort = (err: unknown, signal?: AbortSignal) =>
+  signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')
+
+/**
+ * Renders the document and, when asked, seals it. If sealing fails for any reason other than an
+ * abort, the document is rendered again without the timestamp copy and issued unsealed.
+ */
+export async function renderMaybeSealed(
+  render: (sealed: boolean) => Promise<PDFDocument>,
+  seal: ((doc: PDFDocument) => Promise<Bytes>) | undefined,
+  hooks: { onSealing?: () => void; onSealFailed?: () => void; signal?: AbortSignal } = {},
+): Promise<{ pdf: Bytes; sealed: boolean }> {
+  const doc = await render(seal !== undefined)
+  if (!seal) return { pdf: new Uint8Array(await doc.save()), sealed: false }
+  throwIfAborted(hooks.signal)
+  hooks.onSealing?.()
+  try {
+    return { pdf: await seal(doc), sealed: true }
+  } catch (err) {
+    if (isAbort(err, hooks.signal)) throw new DOMException('Aborted', 'AbortError')
+    hooks.onSealFailed?.()
+  }
+  return { pdf: new Uint8Array(await (await render(false)).save()), sealed: false }
+}
+
 export async function runCertification(
-  input: { file: File; declared?: { author?: string; title?: string }; lang: Lang },
+  input: { file: File; declared?: { author?: string; title?: string }; lang: Lang; timestamp: boolean },
   deps: CertifyDeps,
   onStep: (id: StepId, s: StepState) => void,
   signal?: AbortSignal,
@@ -126,18 +160,33 @@ export async function runCertification(
   // 3. Receipt
   onStep('cert', { status: 'active' })
   const certificate = buildCertificate({ file: input.file, sha256, ots, otsInfo, requestedAt, declared: input.declared, lang: input.lang })
-  let pdf: Bytes
+  let issued: { pdf: Bytes; sealed: boolean }
   try {
-    pdf = new Uint8Array(await (await deps.renderAttestato(certificate, { ots })).save())
-  } catch {
+    issued = await renderMaybeSealed(
+      (sealed) => deps.renderAttestato(certificate, { ots }, { sealed }),
+      // 4. DigiCert seal (optional)
+      input.timestamp ? (doc) => deps.sealPdf(doc, signal) : undefined,
+      {
+        signal,
+        onSealing: () => {
+          onStep('cert', { status: 'done' })
+          onStep('tsa', { status: 'active' })
+        },
+        onSealFailed: () => onStep('tsa', { status: 'warn', note: { kind: 'error', code: 'timestamp' } }),
+      },
+    )
+  } catch (err) {
+    if (isAbort(err, signal)) throw new DOMException('Aborted', 'AbortError')
     onStep('cert', { status: 'error', note: { kind: 'error', code: 'pdf' } })
     throw new CertifyError('cert', 'pdf', { sha256 })
   }
-  onStep('cert', { status: 'done' })
+  if (issued.sealed) onStep('tsa', { status: 'done' })
+  else if (!input.timestamp) onStep('cert', { status: 'done' })
 
   return {
     certificate,
-    pdf,
+    pdf: issued.pdf,
+    sealed: issued.sealed,
     json: serializeCertificate(certificate),
     ots,
     reminderAfter: new Date(requestedAt.getTime() + REMINDER_DELAY_MS),

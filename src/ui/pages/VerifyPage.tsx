@@ -12,10 +12,12 @@ import {
   verifyOffline,
   type Evidence,
 } from '@/flow/verify'
+import { defaultCertifyDeps } from '@/flow/useCertify'
 import { CheckList } from '../components/CheckList'
 import { DropZone } from '../components/DropZone'
 import { Fingerprint } from '../components/Fingerprint'
 import { HashProgress } from '../components/HashProgress'
+import { TimestampOption } from '../components/TimestampOption'
 import { Alert, Button } from '../components/primitives'
 import { downloadBytes } from '../download'
 import { proofFileNames } from '@/core/cert/fileNames'
@@ -30,6 +32,7 @@ export type VerifyPageDeps = {
   buildAttestato: (
     ev: Evidence,
     upgraded: { ots: Uint8Array<ArrayBuffer>; block: number; blockTime: Date },
+    opts: { timestamp: boolean },
   ) => ReturnType<typeof buildAttestato>
 }
 
@@ -38,9 +41,9 @@ const defaultDeps: VerifyPageDeps = {
   loadEvidence,
   verifyOffline,
   checkBitcoin: (ev, lang) => checkBitcoin(ev, lang),
-  buildAttestato: async (ev, upgraded) => {
+  buildAttestato: async (ev, upgraded, opts) => {
     const { renderAttestato } = await import('@/core/pdf/renderAttestato')
-    return buildAttestato(ev, upgraded, { renderAttestato })
+    return buildAttestato(ev, upgraded, { renderAttestato, sealPdf: defaultCertifyDeps.sealPdf }, opts)
   },
 }
 
@@ -56,7 +59,8 @@ function Slot({ title, children }: { title: string; children: React.ReactNode })
 export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
   const { hashParams } = useRoute()
   const lang = useLang()
-  const t = useT().verify
+  const all = useT()
+  const t = all.verify
   const fromQr = /^[0-9a-f]{64}$/.test(hashParams.get('sha256') ?? '') ? hashParams.get('sha256')! : undefined
   const [zip, setZip] = useState<File>()
   const [evidenceFile, setEvidenceFile] = useState<File>()
@@ -66,7 +70,11 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
   const [checks, setChecks] = useState<Check[]>()
   const [evidence, setEvidence] = useState<Evidence>()
   const [bitcoin, setBitcoin] = useState<Awaited<ReturnType<VerifyPageDeps['checkBitcoin']>>>()
-  const [attestato, setAttestato] = useState<Awaited<ReturnType<VerifyPageDeps['buildAttestato']>>>()
+  const [attestato, setAttestato] = useState<
+    Awaited<ReturnType<VerifyPageDeps['buildAttestato']>> & { timestampRequested: boolean }
+  >()
+  // Checked by default and not remembered.
+  const [timestamp, setTimestamp] = useState(true)
   const [attestatoError, setAttestatoError] = useState<string>()
 
   // A result only describes the files it was computed from: drop it as soon as either changes.
@@ -132,7 +140,8 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
     setBusy('attestato')
     setAttestatoError(undefined)
     try {
-      setAttestato(await deps.buildAttestato(evidence, bitcoin.upgraded))
+      const res = await deps.buildAttestato(evidence, bitcoin.upgraded, { timestamp })
+      setAttestato({ ...res, timestampRequested: timestamp })
     } catch {
       setAttestatoError(t.attestationError)
     } finally {
@@ -239,10 +248,13 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
                 {t.checkBitcoin}
               </Button>
               {bitcoin?.upgraded && canIssue && !attestato && (
-                <Button onClick={generateAttestato} disabled={!!busy}>
-                  {busy === 'attestato' ? <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : <Award aria-hidden className="size-4" />}
-                  {t.generate}
-                </Button>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <Button onClick={generateAttestato} disabled={!!busy}>
+                    {busy === 'attestato' ? <Loader2 aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : <Award aria-hidden className="size-4" />}
+                    {t.generate}
+                  </Button>
+                  <TimestampOption checked={timestamp} onChange={setTimestamp} disabled={!!busy} />
+                </div>
               )}
             </div>
           )}
@@ -257,6 +269,11 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
                   </Button>
                 ))}
               </div>
+            </div>
+          )}
+          {attestato?.timestampRequested && !attestato.sealed && (
+            <div className="mt-4">
+              <Alert tone="warning" title={all.errors.timestamp} />
             </div>
           )}
           {attestatoError && (

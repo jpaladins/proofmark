@@ -11,7 +11,7 @@ const SUMMARY = [
   {
     icon: Lock,
     title: 'Il file non lascia mai il tuo dispositivo',
-    text: "Né l'archivio né il suo contenuto vengono caricati, nemmeno in parte. ProofMark non ha un server che possa riceverli.",
+    text: "Né l'archivio né il suo contenuto vengono caricati, nemmeno in parte. ProofMark non ha un server che possa riceverli: la sua unica parte online, il relay per la marca temporale, accetta solo una breve richiesta di marca.",
   },
   {
     icon: ShieldCheck,
@@ -40,6 +40,12 @@ const OUTGOING: Outgoing[] = [
     what: 'Il numero del blocco Bitcoin indicato nella prova, per leggerne l’intestazione pubblica e confermarne la data. Nessun dato tuo.',
   },
   {
+    who: 'Relay di ProofMark per la marca temporale → DigiCert',
+    hosts: 'tsa.jpaladins.com → timestamp.digicert.com',
+    when: 'Quando emetti una ricevuta o un attestato con «Aggiungi marca temporale DigiCert al documento» selezionato (lo è per impostazione predefinita)',
+    what: "Una richiesta di marca temporale con un hash SHA-256 del PDF in emissione, calcolato sul documento prima che vi sia incorporata la marca temporale — non l'archivio, non il suo nome. Il relay è di ProofMark e non conserva nulla: passa la richiesta all'autorità di marcatura temporale di DigiCert, che riceve lo stesso hash, e ne restituisce la risposta.",
+  },
+  {
     who: 'GitHub Pages',
     hosts: 'jpaladins.github.io',
     when: 'Quando apri il sito',
@@ -58,7 +64,7 @@ const NOT_DONE = [
 export function PrivacyContentIt() {
   return (
     <>
-      <Intro updated="Ultimo aggiornamento: 18 ottobre 2026" title="Privacy e sicurezza">
+      <Intro updated="Ultimo aggiornamento: 11 dicembre 2026" title="Privacy e sicurezza">
         ProofMark è progettato perché tu non debba fidarti di noi. Il lavoro si svolge interamente nel tuo browser, il
         codice è pubblico e le prove si verificano senza ProofMark. Qui trovi, senza giri di parole, cosa succede ai tuoi
         dati.
@@ -87,8 +93,10 @@ export function PrivacyContentIt() {
 
       <Section id="rete" title="Cosa esce dal tuo browser, e verso chi">
         <p>
-          ProofMark non ha un server proprio: è un sito statico. Le uniche connessioni di rete sono quelle elencate qui
-          sotto, e il browser stesso blocca qualsiasi altra destinazione (vedi «Sicurezza»).
+          ProofMark è un sito statico. La sua unica parte lato server è un piccolo relay che passa le richieste di marca
+          temporale a DigiCert, perché l'autorità di marcatura temporale di DigiCert non è raggiungibile direttamente da un
+          browser. Le uniche connessioni di rete sono quelle elencate qui sotto, e il browser stesso blocca qualsiasi altra
+          destinazione (vedi «Sicurezza»).
         </p>
         <OutgoingTable
           caption="Servizi esterni contattati dal sito"
@@ -97,8 +105,9 @@ export function PrivacyContentIt() {
         />
         <p>
           Come qualsiasi servizio online, questi soggetti vedono l'indirizzo IP da cui arriva la richiesta e l'orario. Non
-          ricevono il tuo archivio, il suo nome, la sua dimensione, i dati dichiarati né i documenti che generi. Le loro
-          condizioni d'uso sono indipendenti da ProofMark; per GitHub vedi l'
+          ricevono il tuo archivio, il suo nome, la sua dimensione, i dati dichiarati né i documenti che generi. Il relay
+          funziona su Cloudflare Workers, quindi anche Cloudflare vede indirizzo e orario di una richiesta di marca; DigiCert
+          vede solo il relay. Le loro condizioni d'uso sono indipendenti da ProofMark; per GitHub vedi l'
           <a className={linkClass} href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">
             informativa sulla privacy di GitHub
           </a>
@@ -124,20 +133,25 @@ export function PrivacyContentIt() {
       <Section id="sicurezza" title="Sicurezza">
         <p>
           <strong className="text-ink">Il browser blocca ogni altra destinazione.</strong> Il sito dichiara una Content
-          Security Policy che consente connessioni solo verso i domini elencati sopra (opentimestamps.org, eternitywall.com
-          e blockstream.info) e permette di eseguire solo il codice pubblicato con il sito. Anche un errore nel codice non
+          Security Policy che consente connessioni solo verso i domini elencati sopra (opentimestamps.org, eternitywall.com,
+          blockstream.info e tsa.jpaladins.com) e permette di eseguire solo il codice pubblicato con il sito. Anche un errore nel codice non
           potrebbe inviare il tuo file altrove: sarebbe il browser stesso a impedirlo.
         </p>
         <p>
           <strong className="text-ink">Connessione cifrata.</strong> Il sito è servito solo in HTTPS, con HSTS attivo, e
-          tutte le connessioni verso i servizi esterni sono cifrate.
+          tutte le connessioni dal tuo browser verso i servizi esterni sono cifrate. L'autorità di marcatura temporale di
+          DigiCert usa solo HTTP in chiaro, quindi il relay la raggiunge senza cifratura: quel tratto trasporta solo l'hash,
+          e la marca restituita da DigiCert è firmata e viene controllata prima di essere incorporata nel PDF.
         </p>
         <p>
           <strong className="text-ink">Prove che non dipendono da noi.</strong> La data di un attestato viene dalla
           blockchain Bitcoin, un registro pubblico che nessuno, nemmeno ProofMark, può modificare a posteriori. La verifica
           legge la data dalla blockchain, mai dal documento caricato: un attestato con una data alterata viene segnalato
-          come non valido. Ricevuta e attestato in PDF non sono firmati; la prova crittografica è il file{' '}
-          <Code>.ots</Code> allegato, con lo stesso nome dell'archivio, che chiunque può controllare con gli strumenti ufficiali di OpenTimestamps.
+          come non valido. La prova crittografica della data è il file <Code>.ots</Code> allegato, con lo stesso nome
+          dell'archivio, che chiunque può controllare con gli strumenti ufficiali di OpenTimestamps. Con la casella DigiCert
+          selezionata, il PDF porta anche una marca temporale DigiCert del documento (PAdES, RFC 3161) che copre l'intero
+          documento: qualsiasi modifica successiva al PDF la rende non valida, e la pagina Verifica e i lettori PDF che
+          supportano le firme digitali la mostrano.
         </p>
         <p>
           <strong className="text-ink">Codice aperto.</strong> Tutto il codice è pubblico con licenza AGPL-3.0 ed è lo stesso che
@@ -150,7 +164,8 @@ export function PrivacyContentIt() {
         <ol className="list-decimal space-y-2 pl-6 marker:text-muted">
           <li>
             Apri gli strumenti per sviluppatori (<Code>F12</Code>) e la scheda <em>Rete</em>, poi certifica un archivio:
-            vedrai solo le richieste ai calendari OpenTimestamps, ciascuna di 32 byte.
+            vedrai solo le richieste ai calendari OpenTimestamps, ciascuna di 32 byte, e, con la casella DigiCert
+            selezionata, una richiesta a tsa.jpaladins.com con l'hash del PDF.
           </li>
           <li>
             Dopo aver aperto il sito, scollega la connessione e usa la pagina Verifica: il confronto tra archivio e prova
@@ -161,8 +176,8 @@ export function PrivacyContentIt() {
             <a className={linkClass} href={REPO_URL}>
               GitHub
             </a>
-            : la parte che contatta la rete è in <Code>src/core/ots/</Code>, la policy di sicurezza in{' '}
-            <Code>src/csp.ts</Code>.
+            : le parti che contattano la rete sono in <Code>src/core/ots/</Code> e <Code>src/core/tsa/</Code>, il
+            relay in <Code>relay/</Code>, la policy di sicurezza in <Code>src/csp.ts</Code>.
           </li>
         </ol>
       </Section>
@@ -181,6 +196,10 @@ export function PrivacyContentIt() {
             Per ottenere la conferma Bitcoin i calendari OpenTimestamps devono essere raggiungibili. Una volta che la tua
             prova .ots è completa, non dipende più da loro né da ProofMark.
           </li>
+          <li>
+            La marca temporale DigiCert richiede che il relay e DigiCert siano raggiungibili. Se non lo sono, il documento
+            viene emesso senza marca e la pagina te lo segnala.
+          </li>
           <li>Conserva l'archivio originale, la ricevuta o l'attestato e la prova .ots: ProofMark non ne tiene copie.</li>
         </ul>
       </Section>
@@ -190,8 +209,9 @@ export function PrivacyContentIt() {
         <a className={linkClass} href={`${REPO_URL}/issues`}>
           Apri una segnalazione su GitHub
         </a>
-        . ProofMark non tratta dati personali e non ha un titolare del trattamento per i tuoi file, perché non li riceve
-        mai.
+        . ProofMark non ha un titolare del trattamento per i tuoi file, perché non li riceve mai; il relay per la marca
+        temporale vede solo l'indirizzo IP e l'orario di una richiesta di marca, come descritto sopra, e non conserva
+        nulla.
       </Help>
     </>
   )

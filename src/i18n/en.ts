@@ -24,6 +24,15 @@ export const en = {
       warningsBody:
         'If you extract the files and compress them again, even without changing them, the fingerprint changes and this document can no longer be traced back to the archive.',
       proves: 'Only that the fingerprint was sent for registration. The date will be proved by the attestation.',
+      /** A sealed receipt carries the document's own timestamp, so every "no date yet" line names the Bitcoin date. */
+      sealed: {
+        heroHeading: 'Registration sent: the Bitcoin date is not attested yet',
+        proves: 'Only that the fingerprint was sent for registration. The Bitcoin date will be proved by the attestation.',
+        statement:
+          "This receipt documents that the SHA-256 cryptographic fingerprint shown above was sent to the OpenTimestamps calendars for registration on the Bitcoin blockchain. It does not attest a Bitcoin date yet: the date of existence will be that of the Bitcoin block that will contain the proof, shown in the attestation. The fingerprint was computed solely on the applicant's device: the content of the file was never transmitted to ProofMark or to third parties.",
+        pending: (verifyAddress: string) =>
+          `This receipt does not attest a Bitcoin date yet. After a few hours, come back to ${verifyAddress}, upload the archive and this receipt and download the attestation. Then keep the attestation and its updated Bitcoin proof (.ots) as well.`,
+      },
     },
     attestation: {
       docLabel: 'Attestation no.',
@@ -83,7 +92,8 @@ export const en = {
       unixComment: '# macOS / Linux',
       otsStep: '2. Verify the Bitcoin anchoring (OpenTimestamps client: opentimestamps.org)',
       upgradeComment: '# once, after the confirmation',
-      otherStep: '3. Or',
+      otherStep: (n: number) => `${n}. Or`,
+      sealStep: 'Check the document timestamp: open this PDF in Adobe Acrobat Reader (Signatures panel).',
       otherText: (verifyAddress: string) => `scan the QR code or go to ${verifyAddress} and upload the archive with this PDF.`,
       attachmentsLabel: 'Files attached to this PDF:',
     },
@@ -103,11 +113,17 @@ export const en = {
         'The proof is anchored to the Bitcoin blockchain, a public ledger that no one can change after the fact. Anyone can verify it with OpenTimestamps without trusting ProofMark.',
       value: 'Legal value',
       valueValue:
-        'Evidence that a court may freely assess. It is not a qualified electronic time stamp under Regulation (EU) 910/2014 (eIDAS). For specific legal needs, consult a professional.',
+        'Evidence that a court may freely assess. For specific legal needs, consult a professional.',
     },
     footer: {
       proof: 'The cryptographic proof is the .ots file attached to this PDF, verifiable with OpenTimestamps',
       generated: (version: string) => `Generated locally in the browser · ProofMark v${version} · open source (AGPL-3.0)`,
+      sealed: 'Document with a DigiCert timestamp (PAdES, RFC 3161)',
+    },
+    /** Box on page 2 of a document sealed with a DigiCert PAdES document timestamp. */
+    seal: {
+      heading: 'Document timestamp',
+      body: 'Applied by DigiCert, a timestamping authority (TSA), when this document was issued (PAdES, RFC 3161). The authority, date/time and serial number are embedded in the document and can be checked with any PDF reader that supports digital signatures. The timestamp covers the whole document, including the SHA-256 fingerprint of the archive: any later change invalidates it.',
     },
     sections: {
       declared: 'Declared data',
@@ -129,6 +145,7 @@ export const en = {
     ots: 'Could not reach the Bitcoin calendars. Check your connection and try again.',
     otsMismatch: 'The proof received does not match the archive. Try again.',
     pdf: 'Could not generate the PDF receipt. Try again.',
+    timestamp: 'The DigiCert timestamp could not be added; the document was issued without it.',
     unexpected: 'An unexpected error occurred. Try again.',
     evidence: {
       wrongType: 'Upload a ProofMark receipt, attestation PDF or JSON certificate.',
@@ -160,6 +177,10 @@ export const en = {
       bitcoinInvalid: 'The Bitcoin proof does not match the blockchain',
       bitcoinInvalidDetail: (height: number) => `The proof does not match Bitcoin block #${height}.`,
       bitcoinUnreachable: 'Could not reach the Bitcoin network. Try again later.',
+      sealOk: 'DigiCert document timestamp valid',
+      sealModified: 'The document was modified after its timestamp',
+      sealInvalid: 'The document timestamp is not valid',
+      sealUnchecked: 'The document timestamp could not be checked',
     },
   },
   /** Reminder calendar event for the Bitcoin confirmation. */
@@ -196,8 +217,13 @@ export const en = {
   },
   stepper: {
     label: 'Certification progress',
-    steps: { hash: 'Hash Calculation', ots: 'Bitcoin Anchoring', cert: 'Receipt Generated' },
-    hints: { hash: 'SHA-256 fingerprint in the browser', ots: 'OpenTimestamps', cert: 'PDF and JSON receipt' },
+    steps: { hash: 'Hash Calculation', ots: 'Bitcoin Anchoring', cert: 'Receipt Generated', tsa: 'DigiCert Timestamp' },
+    hints: {
+      hash: 'SHA-256 fingerprint in the browser',
+      ots: 'OpenTimestamps',
+      cert: 'PDF and JSON receipt',
+      tsa: 'Document timestamp (PAdES)',
+    },
     status: {
       idle: 'waiting',
       active: 'in progress',
@@ -231,6 +257,11 @@ export const en = {
     copy: 'Copy',
     copied: 'Copied',
   },
+  /** The option, on Certify and Verify, to seal the issued PDF with a DigiCert document timestamp. */
+  timestamp: {
+    label: 'Add a DigiCert timestamp to the document',
+    hint: "Only a SHA-256 hash of the PDF is sent to DigiCert, through ProofMark's relay.",
+  },
   checkList: { label: 'Verification result', ok: 'Passed', warn: 'Needs checking', fail: 'Failed' },
   certify: {
     title: 'Prove your work existed today',
@@ -248,7 +279,8 @@ export const en = {
     stopped: 'Certification stopped',
     retry: 'Try again',
     leavesTitle: 'What leaves your computer',
-    leaves: 'Only the SHA-256 fingerprint of the archive: 64 characters from which the content cannot be reconstructed.',
+    leaves:
+      'Only the SHA-256 fingerprint of the archive: 64 characters from which the content cannot be reconstructed. With the DigiCert timestamp, also a SHA-256 hash of the receipt PDF.',
     getsTitle: 'What you get',
     gets: 'A PDF receipt with the OpenTimestamps proof, right away. After the Bitcoin confirmation, usually within a few hours, the attestation with the date of the block. The proofs can be verified with OpenTimestamps even without ProofMark.',
   },

@@ -271,12 +271,35 @@ function drawPill(pen: Pen, pill: Pill, x: number, baseline: number) {
   pen.text(pill.text, x + 6, baseline + 0.3, pen.f.sansSemiBold, 7.2, tone.text)
 }
 
-function drawFooter(pen: Pen, left: string, pageLabel: string) {
+const CLOCK = 'M 12 2 A 10 10 0 1 0 12.01 2 Z M 12 6 V 12 L 16 14'
+
+function drawFooter(pen: Pen, left: string, pageLabel: string, sealLine?: string) {
   const y = 34
   pen.hline(M, W - M, y + 12)
   drawLock(pen, M, y)
   pen.text(left, M + 12, y, pen.f.sans, 7, C.ink2)
   pen.textRight(`${APP_URL.replace(/^https:\/\//, '')} · ${pageLabel}`, W - M, y, pen.f.sans, 7, C.muted)
+  // A sealed document adds one line below, in the page's bottom margin, so the content area is unchanged.
+  if (sealLine) {
+    pen.page.drawSvgPath(CLOCK, { x: M + 0.5, y: y - 3.5, scale: 0.38, borderColor: C.emerald, borderWidth: 2.6 })
+    pen.text(sealLine, M + 12, y - 10, pen.f.sans, 7, C.emerald)
+  }
+}
+
+/** Green box explaining the DigiCert document timestamp, styled like the attestation's hero; returns its height. */
+function drawSealBox(pen: Pen, seal: { heading: string; body: string }, top: number, bodyLead = 12.2): number {
+  const { f } = pen
+  const textX = M + 40
+  const textW = CW - 52
+  const headingLines = pen.wrap(seal.heading, f.sansSemiBold, 10.5, textW).length
+  const bodyLines = pen.wrap(seal.body, f.sans, 8.8, textW).length
+  const h = headingLines * 14 + 2 + bodyLines * bodyLead + 18
+  pen.roundRect(M, top, CW, h, 6, C.emeraldSoft, C.emeraldBorder)
+  pen.page.drawSvgPath(CLOCK, { x: M + 10, y: top - 9, scale: 1.15, borderColor: C.emerald, borderWidth: 1.8 })
+  let y = top - 9
+  y -= pen.para(seal.heading, textX, y, textW, f.sansSemiBold, 10.5, C.emeraldText, 1.33) + 2
+  pen.para(seal.body, textX, y, textW, f.sans, 8.8, C.emeraldText, bodyLead / 8.8)
+  return h
 }
 
 /** Draws page 1 and returns the lowest y its content reaches. */
@@ -323,8 +346,7 @@ function drawPage1(pen: Pen, c: AttestatoContent, qrUrl: string, d = NORMAL): nu
     c.tone === 'confirmed'
       ? { fill: C.emeraldSoft, border: C.emeraldBorder, ink: C.emeraldText, icon: C.emerald,
           path: 'M 12 22 C 12 22 20 18 20 12 V 5 L 12 2 L 4 5 V 12 C 4 18 12 22 12 22 Z M 9 12 L 11 14 L 15 10' }
-      : { fill: C.amberSoft, border: C.amberBorder, ink: C.amberText, icon: C.amber,
-          path: 'M 12 2 A 10 10 0 1 0 12.01 2 Z M 12 6 V 12 L 16 14' }
+      : { fill: C.amberSoft, border: C.amberBorder, ink: C.amberText, icon: C.amber, path: CLOCK }
   pen.roundRect(M, y, heroW, heroH, 6, hero.fill, hero.border)
   if (stamp) {
     let ty = y - (heroH - textH) / 2
@@ -392,11 +414,20 @@ function drawPage1(pen: Pen, c: AttestatoContent, qrUrl: string, d = NORMAL): nu
   pen.roundRect(M, y, CW, stH, 6, C.soft)
   pen.para(c.statement, M + 12, y - 8, CW - 24, f.serifSemiBold, 9, C.ink2, 1.45)
 
-  drawFooter(pen, c.footer[0], c.pageLabels[0])
+  drawFooter(pen, c.footer[0], c.pageLabels[0], c.sealFooter)
   return y - stH
 }
 
-function drawPage2(pen: Pen, c: AttestatoContent) {
+/**
+ * Page-2 rhythm; switches to TIGHT when page 2 would reach the footer (in practice: the seal box with the
+ * longest file names). `lead` scales the line spacing of the seal and warning boxes.
+ */
+type Spacing = { block: number; afterChips: number; stepGap: number; code: number; codeLead: number; lead: number; rows: Density }
+const ROOMY: Spacing = { block: 14, afterChips: 28, stepGap: 8, code: 7.8, codeLead: 11, lead: 1, rows: NORMAL }
+const TIGHT: Spacing = { block: 6, afterChips: 20, stepGap: 4, code: 7.4, codeLead: 9.6, lead: 0.92, rows: DENSE }
+
+/** Draws page 2 and returns the lowest y its content reaches. */
+function drawPage2(pen: Pen, c: AttestatoContent, sp = ROOMY): number {
   const { f } = pen
   drawGradientBar(pen.page)
   let y = H - M + 6
@@ -408,6 +439,9 @@ function drawPage2(pen: Pen, c: AttestatoContent) {
   pen.hline(M, W - M, y)
   y -= 14
 
+  // The document timestamp box sits above the verification steps; page 1 has no room for it.
+  if (c.seal) y -= drawSealBox(pen, c.seal, y, 12.2 * sp.lead) + sp.block
+
   let n = c.declared ? 5 : 4
   y = sectionHeader(pen, n++, c.sections.verify, M, y, CW)
   y -= pen.para(c.verify.intro, M, y, CW, f.sans, 9, C.ink2) + 4
@@ -415,15 +449,15 @@ function drawPage2(pen: Pen, c: AttestatoContent) {
     if (step.code) {
       pen.text(step.title, M, y - 8, f.sansSemiBold, 9, C.ink)
       y -= 14
-      const lines = step.code.flatMap((l) => pen.wrap(l, f.mono, 7.8, CW - 20).map((w) => ({ w, comment: l.startsWith('#') })))
-      const bh = lines.length * 11 + 12
+      const lines = step.code.flatMap((l) => pen.wrap(l, f.mono, sp.code, CW - 20).map((w) => ({ w, comment: l.startsWith('#') })))
+      const bh = lines.length * sp.codeLead + 12
       pen.roundRect(M, y, CW, bh, 5, C.ink)
-      lines.forEach((l, i) => pen.text(l.w, M + 10, y - 13 - i * 11, f.mono, 7.8, l.comment ? C.codeComment : C.code))
-      y -= bh + 8
+      lines.forEach((l, i) => pen.text(l.w, M + 10, y - 13 - i * sp.codeLead, f.mono, sp.code, l.comment ? C.codeComment : C.code))
+      y -= bh + sp.stepGap
     } else if (step.text) {
       const label = `${step.title} `
       pen.text(label, M, y - 8, f.sansSemiBold, 9, C.ink)
-      y -= pen.para(step.text, M + pen.width(label, f.sansSemiBold, 9), y, CW - pen.width(label, f.sansSemiBold, 9), f.sans, 9, C.ink2) + 6
+      y -= pen.para(step.text, M + pen.width(label, f.sansSemiBold, 9), y, CW - pen.width(label, f.sansSemiBold, 9), f.sans, 9, C.ink2) + sp.stepGap - 2
     }
   }
   pen.text(c.verify.attachmentsLabel, M, y - 8, f.sans, 8.5, C.ink2)
@@ -435,35 +469,38 @@ function drawPage2(pen: Pen, c: AttestatoContent) {
     pen.text(a, ax + 6, y - 10, f.mono, 7.6, C.ink)
     ax += w + 6
   }
-  y -= 28
+  y -= sp.afterChips
 
   y = sectionHeader(pen, n++, c.sections.warnings, M, y, CW)
   const inner = CW - 24
   const bulletLines = c.warnings.bullets.map((b) => pen.wrap(b, f.sans, 8.6, inner - 10))
   const bodyLines = pen.wrap(c.warnings.body, f.sans, 8.8, inner)
-  const wh = 14 + 12.5 + bodyLines.length * 12.5 + bulletLines.reduce((s, l) => s + l.length * 12, 0) + 8
+  const bodyLead = 12.5 * sp.lead
+  const bulletLead = 12 * sp.lead
+  const wh = 14 + 12.5 + bodyLines.length * bodyLead + bulletLines.reduce((s, l) => s + l.length * bulletLead, 0) + 8
   pen.roundRect(M, y, CW, wh, 6, C.amberSoft, C.amberBorder)
   let wy = y - 9
   pen.text(c.warnings.heading, M + 12, wy - 8, f.sansSemiBold, 9, C.amberText)
   wy -= 13
-  wy -= pen.para(c.warnings.body, M + 12, wy, inner, f.sans, 8.8, C.amberText, 1.42) + 3
+  wy -= pen.para(c.warnings.body, M + 12, wy, inner, f.sans, 8.8, C.amberText, 1.42 * sp.lead) + 3
   bulletLines.forEach((lines) => {
     pen.page.drawCircle({ x: M + 15, y: wy - 5, size: 1.4, color: C.amberText })
-    lines.forEach((l, i) => pen.page.drawText(l, { x: M + 22, y: wy - 7 - i * 12, font: f.sans.pdf, size: 8.6, color: C.amberText }))
-    wy -= lines.length * 12
+    lines.forEach((l, i) => pen.page.drawText(l, { x: M + 22, y: wy - 7 - i * bulletLead, font: f.sans.pdf, size: 8.6, color: C.amberText }))
+    wy -= lines.length * bulletLead
   })
-  y -= wh + 14
+  y -= wh + sp.block
 
   y = sectionHeader(pen, n++, c.sections.limits, M, y, CW)
-  drawRows(pen, c.limits, M, y, CW, 0.26)
+  y = drawRows(pen, c.limits, M, y, CW, 0.26, sp.rows)
 
-  drawFooter(pen, c.footer[1], c.pageLabels[1])
+  drawFooter(pen, c.footer[1], c.pageLabels[1], c.sealFooter)
+  return y
 }
 
 export async function renderAttestato(
   cert: Certificate,
   proofs: { ots: Uint8Array },
-  opts: { fonts?: FontBytes } = {},
+  opts: { fonts?: FontBytes; sealed?: boolean } = {},
 ): Promise<PDFDocument> {
   const fontBytes = opts.fonts ?? (await loadFontBytes())
   const doc = await PDFDocument.create()
@@ -487,12 +524,14 @@ export async function renderAttestato(
   ]
   const content = buildAttestatoContent(cert, {
     attachments: files.map((x) => ({ name: x.name, size: x.bytes.length })),
+    sealed: opts.sealed,
   })
 
   const qrUrl = verifyUrl(cert.file.sha256, lang)
   const fits = drawPage1(new Pen(DRY_PAGE, faces), content, qrUrl) >= CONTENT_FLOOR
   drawPage1(new Pen(doc.addPage([W, H]), faces), content, qrUrl, fits ? NORMAL : DENSE)
-  drawPage2(new Pen(doc.addPage([W, H]), faces), content)
+  const fits2 = drawPage2(new Pen(DRY_PAGE, faces), content) >= CONTENT_FLOOR
+  drawPage2(new Pen(doc.addPage([W, H]), faces), content, fits2 ? ROOMY : TIGHT)
 
   const now = new Date()
   for (const file of files) {
