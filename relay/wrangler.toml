@@ -3,3 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = false
 routes = [{ pattern = "tsa.jpaladins.com", custom_domain = true }]
+
+# Invocation logs stay off: the relay stores nothing (see the Privacy page).
+[observability]
+enabled = false

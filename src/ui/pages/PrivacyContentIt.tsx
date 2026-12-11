@@ -42,7 +42,7 @@ const OUTGOING: Outgoing[] = [
   {
     who: 'Relay di ProofMark per la marca temporale → DigiCert',
     hosts: 'tsa.jpaladins.com → timestamp.digicert.com',
-    when: 'Quando emetti una ricevuta o un attestato con «Aggiungi marca temporale DigiCert al documento» selezionato (lo è di serie)',
+    when: 'Quando emetti una ricevuta o un attestato con «Aggiungi marca temporale DigiCert al documento» selezionato (lo è per impostazione predefinita)',
     what: "Una richiesta di marca temporale con un hash SHA-256 del PDF in emissione, calcolato sul documento prima che vi sia incorporata la marca temporale — non l'archivio, non il suo nome. Il relay è di ProofMark e non conserva nulla: passa la richiesta all'autorità di marcatura temporale di DigiCert, che riceve lo stesso hash, e ne restituisce la risposta.",
   },
   {
