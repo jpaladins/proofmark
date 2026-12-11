@@ -8,14 +8,15 @@ test('scripts only come from the site itself (plus WebAssembly for hashing)', ()
   expect(directive('script-src')).toBe("script-src 'self' 'wasm-unsafe-eval'")
 })
 
-test('the network is limited to the OpenTimestamps calendars and the Bitcoin block explorer', () => {
+test('the network is limited to the OpenTimestamps calendars, the Bitcoin block explorer and the timestamp relay', () => {
   expect(directive('connect-src')).toBe(
-    "connect-src 'self' https://*.opentimestamps.org https://*.eternitywall.com https://blockstream.info",
+    "connect-src 'self' https://*.opentimestamps.org https://*.eternitywall.com https://blockstream.info https://tsa.jpaladins.com",
   )
 })
 
-test('no DigiCert relay or other origins remain', () => {
+test('DigiCert is only reached through the relay, and no other origins are allowed', () => {
   expect(CSP).not.toMatch(/digicert|api\/tsa/i)
+  expect(CSP.match(/tsa\.jpaladins\.com/g)).toHaveLength(1)
   expect(directive('default-src')).toBe("default-src 'self'")
   expect(directive('form-action')).toBe("form-action 'none'")
 })

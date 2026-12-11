@@ -3,7 +3,7 @@ import { noteText, type StepId, type StepState } from '@/flow/certify'
 import { cx } from '../cx'
 import { useT } from '../LangContext'
 
-const ORDER = ['hash', 'ots', 'cert'] as const
+const BASE: StepId[] = ['hash', 'ots', 'cert']
 
 function Marker({ n, status }: { n: number; status: StepState['status'] }) {
   const base = 'grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold transition-colors'
@@ -19,12 +19,14 @@ function Marker({ n, status }: { n: number; status: StepState['status'] }) {
   return <span className={cx(base, 'border border-line-strong text-muted')}>{n}</span>
 }
 
-export function Stepper({ steps }: { steps: Record<StepId, StepState> }) {
+/** The DigiCert step is listed only when the run was started with the timestamp option checked. */
+export function Stepper({ steps, timestamp }: { steps: Record<StepId, StepState>; timestamp: boolean }) {
   const all = useT()
   const t = all.stepper
+  const order: StepId[] = timestamp ? [...BASE, 'tsa'] : BASE
   return (
-    <ol className="grid gap-3 sm:grid-cols-3 sm:gap-0" aria-label={t.label}>
-      {ORDER.map((id, i) => {
+    <ol className={cx('grid gap-3 sm:gap-0', timestamp ? 'sm:grid-cols-4' : 'sm:grid-cols-3')} aria-label={t.label}>
+      {order.map((id, i) => {
         const s = steps[id]
         return (
           <li
@@ -32,7 +34,7 @@ export function Stepper({ steps }: { steps: Record<StepId, StepState> }) {
             aria-current={s.status === 'active' ? 'step' : undefined}
             className="relative flex gap-3 sm:flex-col sm:gap-2 sm:pr-4"
           >
-            {i < ORDER.length - 1 && (
+            {i < order.length - 1 && (
               <span
                 aria-hidden
                 className={cx(

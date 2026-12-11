@@ -4,6 +4,7 @@ import type { PDFDocument } from 'pdf-lib'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PENDING_HASH, PENDING_OTS } from '@/test/certFixtures'
 import type { CertifyDeps } from '@/flow/certify'
+import { messages } from '@/i18n'
 import { CertifyPage } from './pages/CertifyPage'
 import { Stepper } from './components/Stepper'
 import { buildReminderIcs } from './ics'
@@ -166,7 +167,77 @@ describe('confirmation before certifying', () => {
   })
 })
 
+describe('DigiCert timestamp', () => {
+  const box = () => screen.getByRole('checkbox', { name: 'Aggiungi marca temporale DigiCert al documento' })
+
+  test('is offered checked by default, above the certify button', async () => {
+    const user = userEvent.setup()
+    render(<CertifyPage deps={fakeDeps()} />)
+    await user.upload(input(), new File([PK], 'opera.zip'))
+    const button = await screen.findByRole('button', { name: 'Certifica archivio' })
+    expect(box()).toBeChecked()
+    expect(box().compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('seals the receipt when checked and shows the extra step while running', async () => {
+    let finish!: (doc: PDFDocument) => void
+    const deps = fakeDeps()
+    vi.mocked(deps.renderAttestato).mockImplementationOnce(() => new Promise<PDFDocument>((r) => (finish = r)))
+    const user = userEvent.setup()
+    render(<CertifyPage deps={deps} />)
+    await chooseAndConfirm(user, new File([PK], 'opera.zip'))
+    const steps = await screen.findByRole('list', { name: 'Avanzamento della certificazione' })
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(4)
+    expect(steps).toHaveTextContent('Marca temporale DigiCert')
+
+    finish({ save: async () => new Uint8Array([1]) } as unknown as PDFDocument)
+    const result = await screen.findByRole('region', { name: 'Ricevuta generata' })
+    expect(deps.sealPdf).toHaveBeenCalledTimes(1)
+    expect(within(result).queryByText(messages('it').errors.timestamp)).toBeNull()
+  })
+
+  test('unchecked, the receipt is not sealed and the step is not shown', async () => {
+    let finish!: (doc: PDFDocument) => void
+    const deps = fakeDeps()
+    vi.mocked(deps.renderAttestato).mockImplementationOnce(() => new Promise<PDFDocument>((r) => (finish = r)))
+    const user = userEvent.setup()
+    render(<CertifyPage deps={deps} />)
+    await user.upload(input(), new File([PK], 'opera.zip'))
+    await user.click(box())
+    expect(box()).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Certifica archivio' }))
+    const steps = await screen.findByRole('list', { name: 'Avanzamento della certificazione' })
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(3)
+    expect(steps).not.toHaveTextContent('Marca temporale DigiCert')
+
+    finish({ save: async () => new Uint8Array([1]) } as unknown as PDFDocument)
+    await screen.findByRole('region', { name: 'Ricevuta generata' })
+    expect(deps.sealPdf).not.toHaveBeenCalled()
+  })
+
+  test('warns on the receipt when the timestamp could not be added', async () => {
+    const deps = fakeDeps()
+    vi.mocked(deps.sealPdf).mockRejectedValueOnce(new Error('relay down'))
+    const user = userEvent.setup()
+    render(<CertifyPage deps={deps} />)
+    await chooseAndConfirm(user, new File([PK], 'opera.zip'))
+    const result = await screen.findByRole('region', { name: 'Ricevuta generata' })
+    expect(within(result).getByText(messages('it').errors.timestamp)).toBeInTheDocument()
+  })
+})
+
 describe('Stepper', () => {
+  test('lists the four phases when the document is timestamped', () => {
+    const idle = { status: 'idle' } as const
+    render(<Stepper steps={{ hash: idle, ots: idle, cert: idle, tsa: idle }} timestamp />)
+    expect(screen.getAllByRole('listitem').map((li) => li.querySelector('[data-label]')?.textContent)).toEqual([
+      'Calcolo Hash',
+      'Ancoraggio Bitcoin',
+      'Ricevuta Generata',
+      'Marca temporale DigiCert',
+    ])
+  })
+
   test('lists the three phases and marks the active one', () => {
     render(
       <Stepper
@@ -176,6 +247,7 @@ describe('Stepper', () => {
           cert: { status: 'idle' },
           tsa: { status: 'idle' },
         }}
+        timestamp={false}
       />,
     )
     const items = screen.getAllByRole('listitem')

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import App from '@/App'
 import type { CertifyDeps } from '@/flow/certify'
 import { buildAttestato, checkBitcoin, verifyOffline } from '@/flow/verify'
+import { messages } from '@/i18n'
 import { BLOCK_358391, CONFIRMED_OTS, PENDING_HASH, PENDING_OTS, pendingCert } from '@/test/certFixtures'
 import { downloadBytes } from './download'
 import { formatEta } from './formatEta'
@@ -96,9 +97,11 @@ describe('English certify flow', () => {
       </LangProvider>,
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/existed/i)
+    expect(messages('en').stepper.steps.tsa).toBe('DigiCert Timestamp')
     await user.upload(screen.getByLabelText('Select .zip archive'), new File([PK], 'opera.zip'))
     const summary = await screen.findByRole('region', { name: 'Selected archive' })
     expect(summary).toHaveTextContent('7 bytes')
+    expect(within(summary).getByRole('checkbox', { name: 'Add a DigiCert timestamp to the document' })).toBeChecked()
     await user.click(within(summary).getByRole('button', { name: 'Certify archive' }))
 
     const result = await screen.findByRole('region', { name: 'Receipt generated' })
@@ -130,7 +133,7 @@ describe('English verify flow', () => {
           upgradeOts: async () => ({ ots: CONFIRMED_OTS, changed: true }),
           verifyOtsOnline: async () => BLOCK_358391,
         }),
-      buildAttestato: (ev, upgraded) => buildAttestato(ev, upgraded, { renderAttestato: async () => doc }, { timestamp: false }),
+      buildAttestato: (ev, upgraded, opts) => buildAttestato(ev, upgraded, { renderAttestato: async () => doc }, opts),
     }
     window.history.replaceState(null, '', '/proofmark/verify')
     const user = userEvent.setup()
@@ -152,9 +155,12 @@ describe('English verify flow', () => {
 
     await user.click(screen.getByRole('button', { name: 'Check Bitcoin confirmation (needs a connection)' }))
     expect(await screen.findByText(/Confirmed in block #358391 on/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Add a DigiCert timestamp to the document' })).toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Generate attestation' }))
     await user.click(await screen.findByRole('button', { name: 'Download PDF attestation' }))
     expect(savedNames()).toEqual(['opera_attestation.pdf'])
+    // No seal function in these deps: the attestation comes out unsealed, with the English warning.
+    expect(screen.getByText('The DigiCert timestamp could not be added; the document was issued without it.')).toBeInTheDocument()
   })
 })
 

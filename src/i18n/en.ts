@@ -179,6 +179,7 @@ export const en = {
       sealOk: 'DigiCert document timestamp valid',
       sealModified: 'The document was modified after its timestamp',
       sealInvalid: 'The document timestamp is not valid',
+      sealUnchecked: 'The document timestamp could not be checked',
     },
   },
   /** Reminder calendar event for the Bitcoin confirmation. */
@@ -215,8 +216,13 @@ export const en = {
   },
   stepper: {
     label: 'Certification progress',
-    steps: { hash: 'Hash Calculation', ots: 'Bitcoin Anchoring', cert: 'Receipt Generated' },
-    hints: { hash: 'SHA-256 fingerprint in the browser', ots: 'OpenTimestamps', cert: 'PDF and JSON receipt' },
+    steps: { hash: 'Hash Calculation', ots: 'Bitcoin Anchoring', cert: 'Receipt Generated', tsa: 'DigiCert Timestamp' },
+    hints: {
+      hash: 'SHA-256 fingerprint in the browser',
+      ots: 'OpenTimestamps',
+      cert: 'PDF and JSON receipt',
+      tsa: 'Document timestamp (PAdES)',
+    },
     status: {
       idle: 'waiting',
       active: 'in progress',
@@ -250,6 +256,11 @@ export const en = {
     copy: 'Copy',
     copied: 'Copied',
   },
+  /** The option, on Certify and Verify, to seal the issued PDF with a DigiCert document timestamp. */
+  timestamp: {
+    label: 'Add a DigiCert timestamp to the document',
+    hint: "Only a SHA-256 hash of the PDF is sent to DigiCert, through ProofMark's relay.",
+  },
   checkList: { label: 'Verification result', ok: 'Passed', warn: 'Needs checking', fail: 'Failed' },
   certify: {
     title: 'Prove your work existed today',
@@ -267,7 +278,8 @@ export const en = {
     stopped: 'Certification stopped',
     retry: 'Try again',
     leavesTitle: 'What leaves your computer',
-    leaves: 'Only the SHA-256 fingerprint of the archive: 64 characters from which the content cannot be reconstructed.',
+    leaves:
+      'Only the SHA-256 fingerprint of the archive: 64 characters from which the content cannot be reconstructed. With the DigiCert timestamp, also a SHA-256 hash of the receipt PDF.',
     getsTitle: 'What you get',
     gets: 'A PDF receipt with the OpenTimestamps proof, right away. After the Bitcoin confirmation, usually within a few hours, the attestation with the date of the block. The proofs can be verified with OpenTimestamps even without ProofMark.',
   },

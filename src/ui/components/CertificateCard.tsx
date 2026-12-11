@@ -52,10 +52,20 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** Result of a certification run: the receipt. The attestation comes later, from the Verify page. */
-export function CertificateCard({ result, onReset }: { result: CertifyResult; onReset: () => void }) {
+export function CertificateCard({
+  result,
+  timestampFailed = false,
+  onReset,
+}: {
+  result: CertifyResult
+  /** The DigiCert timestamp was asked for but the receipt was issued without it. */
+  timestampFailed?: boolean
+  onReset: () => void
+}) {
   const { certificate: c } = result
   const lang = useLang()
-  const t = useT().result
+  const m = useT()
+  const t = m.result
   const names = proofFileNames(c)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
@@ -136,6 +146,7 @@ export function CertificateCard({ result, onReset }: { result: CertifyResult; on
       </div>
 
       <div className="mt-8 grid gap-3">
+        {timestampFailed && <Alert tone="warning" title={m.errors.timestamp} />}
         <PendingBanner at={result.reminderAfter} certId={c.id} fileName={c.file.name} />
         <Alert tone="warning" title={t.keepTitle}>
           {t.keepBody}

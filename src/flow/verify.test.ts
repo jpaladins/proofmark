@@ -290,7 +290,7 @@ describe('document timestamp', () => {
     expect(it[3].label).toBe('Marca temporale DigiCert del documento valida')
   })
 
-  test('reports a tampered sealed PDF', async () => {
+  test('reports a tampered sealed PDF without blocking the attestation', async () => {
     const ev = await loadEvidence(sealedReceipt, 'en')
     const tampered = new Uint8Array(ev.pdf!)
     tampered[20] ^= 0x01
@@ -299,7 +299,8 @@ describe('document timestamp', () => {
       status: 'fail',
       label: 'The document was modified after its timestamp',
     })
-    expect(offlineVerified(checks)).toBe(false)
+    // The attestation takes hash and date from the proof and the blockchain, not from the PDF.
+    expect(offlineVerified(checks)).toBe(true)
     const it = await verifyOffline(PENDING_HASH, { ...ev, pdf: tampered }, 'it', { trustPem: tsa.trustPem })
     expect(it.find((c) => c.id === 'pdf-seal')?.label).toBe('Il documento è stato modificato dopo la marca temporale')
   })
@@ -311,6 +312,23 @@ describe('document timestamp', () => {
     const it = await verifyOffline(PENDING_HASH, await loadEvidence(sealedReceipt, 'it'), 'it', { trustPem: other.trustPem })
     expect(it.find((c) => c.id === 'pdf-seal')?.label).toBe('La marca temporale del documento non è valida')
   }, 30_000)
+
+  test('a seal that cannot be checked is a warning, not a failed verification', async () => {
+    const ev = await loadEvidence(sealedReceipt, 'en')
+    const verifyPdfSeal = vi.fn(async () => Promise.reject(new Error('chunk failed to load')))
+    const checks = await verifyOffline(PENDING_HASH, ev, 'en', { verifyPdfSeal })
+    expect(verifyPdfSeal).toHaveBeenCalled()
+    expect(checks.map((c) => [c.id, c.status])).toEqual([
+      ['hash', 'ok'],
+      ['ots-hash', 'ok'],
+      ['meta', 'warn'],
+      ['pdf-seal', 'warn'],
+    ])
+    expect(checks[3].label).toBe('The document timestamp could not be checked')
+    expect(offlineVerified(checks)).toBe(true)
+    const it = await verifyOffline(PENDING_HASH, ev, 'it', { verifyPdfSeal })
+    expect(it[3].label).toBe('Non è stato possibile controllare la marca temporale del documento')
+  })
 
   test('adds no seal check for unsealed evidence', async () => {
     for (const file of [receiptPdf, receiptJson]) {

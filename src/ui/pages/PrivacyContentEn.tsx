@@ -11,7 +11,7 @@ const SUMMARY = [
   {
     icon: Lock,
     title: 'The file never leaves your device',
-    text: 'Neither the archive nor its content is uploaded, not even in part. ProofMark has no server that could receive it.',
+    text: 'Neither the archive nor its content is uploaded, not even in part. ProofMark has no server that could receive it: its only online part, the timestamp relay, accepts nothing but a short timestamp request.',
   },
   {
     icon: ShieldCheck,
@@ -40,6 +40,12 @@ const OUTGOING: Outgoing[] = [
     what: 'The number of the Bitcoin block named in the proof, to read its public header and confirm its date. None of your data.',
   },
   {
+    who: 'ProofMark timestamp relay → DigiCert',
+    hosts: 'tsa.jpaladins.com → timestamp.digicert.com',
+    when: 'When a receipt or an attestation is issued with “Add a DigiCert timestamp to the document” checked (it is by default)',
+    what: "A timestamp request carrying a SHA-256 hash of the PDF being issued, computed on the document before the timestamp is embedded — not the archive, not its name. The relay is ProofMark's own and stores nothing: it passes the request to DigiCert's timestamp authority, which receives the same hash, and returns its answer.",
+  },
+  {
     who: 'GitHub Pages',
     hosts: 'jpaladins.github.io',
     when: 'When you open the site',
@@ -58,7 +64,7 @@ const NOT_DONE = [
 export function PrivacyContentEn() {
   return (
     <>
-      <Intro updated="Last updated: 18 October 2026" title="Privacy & security">
+      <Intro updated="Last updated: 11 December 2026" title="Privacy & security">
         ProofMark is designed so that you do not have to trust us. The work happens entirely in your browser, the code is
         public and the proofs can be verified without ProofMark. Here is, in plain words, what happens to your data.
       </Intro>
@@ -86,8 +92,9 @@ export function PrivacyContentEn() {
 
       <Section id="network" title="What leaves your browser, and to whom">
         <p>
-          ProofMark has no server of its own: it is a static site. The only network connections are those listed below,
-          and the browser itself blocks any other destination (see “Security”).
+          ProofMark is a static site. Its only server-side part is a small relay that passes timestamp requests to
+          DigiCert, because DigiCert's timestamp authority cannot be reached directly from a browser. The only network
+          connections are those listed below, and the browser itself blocks any other destination (see “Security”).
         </p>
         <OutgoingTable
           caption="External services contacted by the site"
@@ -96,8 +103,9 @@ export function PrivacyContentEn() {
         />
         <p>
           Like any online service, these parties see the IP address the request comes from and the time. They do not
-          receive your archive, its name, its size, the declared data or the documents you generate. Their terms of use are
-          independent of ProofMark; for GitHub, see the{' '}
+          receive your archive, its name, its size, the declared data or the documents you generate. The relay runs on
+          Cloudflare Workers, so Cloudflare sees the address and time of a timestamp request too; DigiCert sees only the
+          relay. Their terms of use are independent of ProofMark; for GitHub, see the{' '}
           <a className={linkClass} href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">
             GitHub privacy statement
           </a>
@@ -123,21 +131,24 @@ export function PrivacyContentEn() {
       <Section id="security" title="Security">
         <p>
           <strong className="text-ink">The browser blocks every other destination.</strong> The site declares a Content
-          Security Policy that allows connections only to the domains listed above (opentimestamps.org, eternitywall.com
-          and blockstream.info) and lets only the code published with the site run. Even a bug in the code could not send
+          Security Policy that allows connections only to the domains listed above (opentimestamps.org, eternitywall.com,
+          blockstream.info and tsa.jpaladins.com) and lets only the code published with the site run. Even a bug in the code could not send
           your file elsewhere: the browser itself would prevent it.
         </p>
         <p>
           <strong className="text-ink">Encrypted connection.</strong> The site is served only over HTTPS, with HSTS
-          enabled, and all connections to external services are encrypted.
+          enabled, and all connections from your browser to external services are encrypted. DigiCert's timestamp
+          authority only speaks plain HTTP, so the relay reaches it unencrypted: that hop carries only the hash, and the
+          timestamp DigiCert returns is signed and checked before it is embedded in the PDF.
         </p>
         <p>
           <strong className="text-ink">Proofs that do not depend on us.</strong> The date of an attestation comes from the
           Bitcoin blockchain, a public ledger that no one, not even ProofMark, can change after the fact. Verification reads
           the date from the blockchain, never from the uploaded document: an attestation with an altered date is reported as
-          invalid. The PDF receipt and attestation are not signed; the cryptographic proof is the attached{' '}
-          <Code>.ots</Code> file, with the same name as the archive, which anyone can check with the official
-          OpenTimestamps tools.
+          invalid. The cryptographic proof of the date is the attached <Code>.ots</Code> file, with the same name as the
+          archive, which anyone can check with the official OpenTimestamps tools. With the DigiCert box checked, the PDF
+          also carries a DigiCert document timestamp (PAdES, RFC 3161) covering the whole document: any later change to
+          the PDF invalidates it, and the Verify page and PDF readers that support digital signatures show it.
         </p>
         <p>
           <strong className="text-ink">Open source.</strong> All the code is public under the AGPL-3.0 licence and is the
@@ -150,7 +161,8 @@ export function PrivacyContentEn() {
         <ol className="list-decimal space-y-2 pl-6 marker:text-muted">
           <li>
             Open the developer tools (<Code>F12</Code>) and the <em>Network</em> tab, then certify an archive: you will see
-            only the requests to the OpenTimestamps calendars, each of 32 bytes.
+            only the requests to the OpenTimestamps calendars, each of 32 bytes, and, with the DigiCert box checked, one
+            request to tsa.jpaladins.com with the hash of the PDF.
           </li>
           <li>
             After opening the site, disconnect from the network and use the Verify page: the comparison between archive and
@@ -161,8 +173,8 @@ export function PrivacyContentEn() {
             <a className={linkClass} href={REPO_URL}>
               GitHub
             </a>
-            : the part that talks to the network is in <Code>src/core/ots/</Code>, the security policy in{' '}
-            <Code>src/csp.ts</Code>.
+            : the parts that talk to the network are in <Code>src/core/ots/</Code> and <Code>src/core/tsa/</Code>,
+            the relay in <Code>relay/</Code>, the security policy in <Code>src/csp.ts</Code>.
           </li>
         </ol>
       </Section>
@@ -180,6 +192,10 @@ export function PrivacyContentEn() {
           <li>
             To get the Bitcoin confirmation, the OpenTimestamps calendars must be reachable. Once your .ots proof is
             complete, it no longer depends on them or on ProofMark.
+          </li>
+          <li>
+            The DigiCert timestamp needs the relay and DigiCert to be reachable. If they are not, the document is issued
+            without it and the page tells you so.
           </li>
           <li>Keep the original archive, the receipt or attestation and the .ots proof: ProofMark keeps no copies.</li>
         </ul>

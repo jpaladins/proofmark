@@ -175,6 +175,7 @@ export const it: ItMessages = {
       sealOk: 'Marca temporale DigiCert del documento valida',
       sealModified: 'Il documento è stato modificato dopo la marca temporale',
       sealInvalid: 'La marca temporale del documento non è valida',
+      sealUnchecked: 'Non è stato possibile controllare la marca temporale del documento',
     },
   },
   reminder: {
@@ -208,8 +209,13 @@ export const it: ItMessages = {
   },
   stepper: {
     label: 'Avanzamento della certificazione',
-    steps: { hash: 'Calcolo Hash', ots: 'Ancoraggio Bitcoin', cert: 'Ricevuta Generata' },
-    hints: { hash: 'Impronta SHA-256 nel browser', ots: 'OpenTimestamps', cert: 'Ricevuta PDF e JSON' },
+    steps: { hash: 'Calcolo Hash', ots: 'Ancoraggio Bitcoin', cert: 'Ricevuta Generata', tsa: 'Marca temporale DigiCert' },
+    hints: {
+      hash: 'Impronta SHA-256 nel browser',
+      ots: 'OpenTimestamps',
+      cert: 'Ricevuta PDF e JSON',
+      tsa: 'Marca temporale del documento (PAdES)',
+    },
     status: {
       idle: 'in attesa',
       active: 'in corso',
@@ -243,6 +249,10 @@ export const it: ItMessages = {
     copy: 'Copia',
     copied: 'Copiata',
   },
+  timestamp: {
+    label: 'Aggiungi marca temporale DigiCert al documento',
+    hint: 'A DigiCert, tramite il relay di ProofMark, viene inviato solo un hash SHA-256 del PDF.',
+  },
   checkList: { label: 'Esito della verifica', ok: 'Superato', warn: 'Da controllare', fail: 'Non superato' },
   certify: {
     title: 'Dimostra che il tuo lavoro esisteva oggi',
@@ -260,7 +270,8 @@ export const it: ItMessages = {
     stopped: 'La certificazione si è fermata',
     retry: 'Riprova',
     leavesTitle: 'Cosa lascia il tuo computer',
-    leaves: "Solo l'impronta SHA-256 dell'archivio: 64 caratteri da cui è impossibile ricostruire il contenuto.",
+    leaves:
+      "Solo l'impronta SHA-256 dell'archivio: 64 caratteri da cui è impossibile ricostruire il contenuto. Con la marca temporale DigiCert, anche un hash SHA-256 della ricevuta PDF.",
     getsTitle: 'Cosa ricevi',
     gets: "Subito una ricevuta PDF con la prova OpenTimestamps. Dopo la conferma Bitcoin, di solito entro qualche ora, l'attestato con la data del blocco. Le prove si verificano con OpenTimestamps anche senza ProofMark.",
   },

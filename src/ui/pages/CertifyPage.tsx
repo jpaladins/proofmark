@@ -10,6 +10,7 @@ import { DropZone } from '../components/DropZone'
 import { HashProgress } from '../components/HashProgress'
 import { Alert, Button } from '../components/primitives'
 import { Stepper } from '../components/Stepper'
+import { TimestampOption } from '../components/TimestampOption'
 
 function Field({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
   const id = useId()
@@ -44,6 +45,9 @@ export function CertifyPage({ deps = defaultCertifyDeps }: { deps?: CertifyDeps 
   const [author, setAuthor] = useState('')
   const [title, setTitle] = useState('')
   const [selected, setSelected] = useState<File>()
+  // Checked by default and not remembered; `stamped` is the choice the current run was started with.
+  const [timestamp, setTimestamp] = useState(true)
+  const [stamped, setStamped] = useState(true)
   const started = running || !!result || !!error
   const hashing = steps.hash.status === 'active'
 
@@ -51,11 +55,13 @@ export function CertifyPage({ deps = defaultCertifyDeps }: { deps?: CertifyDeps 
     return (
       <CertificateCard
         result={result}
+        timestampFailed={stamped && !result.sealed}
         onReset={() => {
           reset()
           setSelected(undefined)
           setAuthor('')
           setTitle('')
+          setTimestamp(true)
         }}
       />
     )
@@ -99,7 +105,16 @@ export function CertifyPage({ deps = defaultCertifyDeps }: { deps?: CertifyDeps 
               {!started && (
                 <div className="mt-5 border-t border-line pt-5">
                   <p className="max-w-[60ch] text-sm leading-relaxed text-ink-2">{t.confirmBody}</p>
-                  <Button className="mt-4 w-full sm:w-auto" onClick={() => start(selected, { author, title }, lang, false)}>
+                  <div className="mt-4">
+                    <TimestampOption checked={timestamp} onChange={setTimestamp} />
+                  </div>
+                  <Button
+                    className="mt-4 w-full sm:w-auto"
+                    onClick={() => {
+                      setStamped(timestamp)
+                      start(selected, { author, title }, lang, timestamp)
+                    }}
+                  >
                     <ShieldCheck aria-hidden className="size-4" />
                     {t.confirm}
                   </Button>
@@ -113,7 +128,7 @@ export function CertifyPage({ deps = defaultCertifyDeps }: { deps?: CertifyDeps 
 
         {started && (
           <div className="mt-10 grid gap-8">
-            <Stepper steps={steps} />
+            <Stepper steps={steps} timestamp={stamped} />
             {hashing && <HashProgress progress={steps.hash.hashProgress} />}
             {error && (
               <Alert tone="danger" title={t.stopped} action={<Button onClick={() => retry(lang)}>{t.retry}</Button>}>
