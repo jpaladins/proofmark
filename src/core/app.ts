@@ -12,3 +12,5 @@ export const REPO_URL = 'https://github.com/jpaladins/proofmark'
 export const DEVELOPER = { name: 'JPaladins', url: 'https://github.com/jpaladins' }
 /** Donations page, linked from the footer as a plain link: nothing is loaded from Ko-fi. */
 export const SUPPORT_URL = 'https://ko-fi.com/jpaladins'
+/** Cloudflare Worker relaying RFC 3161 requests to DigiCert (see relay/). */
+export const TSA_URL = 'https://tsa.jpaladins.com'
