@@ -87,11 +87,36 @@ export async function sealPdf(
   return pdf
 }
 
-/** Checks the last document timestamp in a PDF: coverage, imprint, signature and chain. */
+const BYTE_RANGE = /\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g
+const OBJ_START = /\d+\s+\d+\s+obj\b/g
+const DOC_TIMESTAMP = /\/SubFilter\s*\/ETSI\.RFC3161\b|\/Type\s*\/DocTimeStamp\b/
+
+/**
+ * The /ByteRange of every document timestamp in the file. Other signatures (an ordinary PAdES or
+ * CAdES signature added later by the user) also carry a /ByteRange, so each one is kept only if the
+ * object holding it is an RFC 3161 document timestamp.
+ */
+function docTimeStampRanges(text: string): number[][] {
+  const starts = [...text.matchAll(OBJ_START)].map((m) => m.index)
+  const ranges: number[][] = []
+  for (const m of text.matchAll(BYTE_RANGE)) {
+    const from = starts.findLast((s) => s < m.index) ?? 0
+    const end = text.indexOf('endobj', m.index)
+    if (DOC_TIMESTAMP.test(text.slice(from, end < 0 ? text.length : end))) ranges.push(m.slice(1).map(Number))
+  }
+  return ranges
+}
+
+/**
+ * Checks the document timestamp in a PDF: coverage, imprint, signature and chain. ProofMark writes
+ * exactly one, covering the whole file; a second one, or anything written after it (such as a later
+ * signature), means the document is no longer the one that was sealed.
+ */
 export async function verifyPdfSeal(pdf: Uint8Array, opts: { trustPem?: string } = {}): Promise<SealStatus> {
-  const matches = [...latin1(pdf).matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)]
-  if (matches.length === 0) return { kind: 'none' }
-  const [start, a, b, c] = matches[matches.length - 1].slice(1).map(Number)
+  const ranges = docTimeStampRanges(latin1(pdf))
+  if (ranges.length === 0) return { kind: 'none' }
+  if (ranges.length > 1) return { kind: 'modified' }
+  const [start, a, b, c] = ranges[0]
   if (start !== 0 || a >= b || b + c !== pdf.length) return { kind: 'modified' }
   if (pdf[a] !== 0x3c || pdf[b - 1] !== 0x3e) return { kind: 'invalid' }
 
