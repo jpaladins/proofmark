@@ -92,10 +92,12 @@ export type SealVerifier = (pdf: Uint8Array, opts: { trustPem?: string }) => Pro
 
 /**
  * The document timestamp check, or none when the PDF carries no seal. pades (and pkijs with it) is
- * loaded only for PDF evidence. `trustPem` replaces the pinned DigiCert root in tests. If the check
- * itself cannot run (e.g. the chunk fails to load offline), it is reported as a warning.
+ * loaded only for PDF evidence that names an RFC 3161 document timestamp. `trustPem` replaces the
+ * pinned DigiCert root in tests. If the check itself cannot run (e.g. the chunk fails to load
+ * offline), it is reported as a warning.
  */
 async function sealCheck(pdf: Bytes, lang: Lang, opts: VerifyOfflineOpts): Promise<Check | undefined> {
+  if (!new TextDecoder('latin1').decode(pdf).includes('/ETSI.RFC3161')) return undefined
   const t = messages(lang).flow.checks
   let status: SealStatus
   try {

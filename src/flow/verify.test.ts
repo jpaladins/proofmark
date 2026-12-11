@@ -330,6 +330,13 @@ describe('document timestamp', () => {
     expect(it[3].label).toBe('Non è stato possibile controllare la marca temporale del documento')
   })
 
+  test('does not load the seal verifier for a PDF without a document timestamp', async () => {
+    const verifyPdfSeal = vi.fn(async () => ({ kind: 'invalid' }) as const)
+    const checks = await verifyOffline(PENDING_HASH, await loadEvidence(receiptPdf, 'en'), 'en', { verifyPdfSeal })
+    expect(verifyPdfSeal).not.toHaveBeenCalled()
+    expect(checks.map((c) => c.id)).toEqual(['hash', 'ots-hash', 'meta'])
+  })
+
   test('adds no seal check for unsealed evidence', async () => {
     for (const file of [receiptPdf, receiptJson]) {
       const checks = await verifyOffline(PENDING_HASH, await loadEvidence(file, 'en'), 'en', { trustPem: tsa.trustPem })
