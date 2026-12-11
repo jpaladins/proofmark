@@ -209,8 +209,9 @@ export function PrivacyContentIt() {
         <a className={linkClass} href={`${REPO_URL}/issues`}>
           Apri una segnalazione su GitHub
         </a>
-        . ProofMark non tratta dati personali e non ha un titolare del trattamento per i tuoi file, perché non li riceve
-        mai.
+        . ProofMark non ha un titolare del trattamento per i tuoi file, perché non li riceve mai; il relay per la marca
+        temporale vede solo l'indirizzo IP e l'orario di una richiesta di marca, come descritto sopra, e non conserva
+        nulla.
       </Help>
     </>
   )

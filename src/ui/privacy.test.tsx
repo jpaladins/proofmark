@@ -93,3 +93,19 @@ describe('what the timestamp relay receives', () => {
     expect(container.textContent).toContain(wording)
   })
 })
+
+describe('personal data statement', () => {
+  test.each([
+    ['/proofmark/privacy', /processes no personal data/, 'the timestamp relay sees only the IP address and time of a timestamp request'],
+    [
+      '/proofmark/it/privacy',
+      /non tratta dati personali/,
+      "il relay per la marca temporale vede solo l'indirizzo IP e l'orario di una richiesta di marca",
+    ],
+  ])('at %s, is qualified for the timestamp relay', (path, blanket, relay) => {
+    window.history.replaceState(null, '', path)
+    const { container } = render(<PrivacyPage />)
+    expect(container.textContent).not.toMatch(blanket)
+    expect(container.textContent).toContain(relay)
+  })
+})

@@ -206,7 +206,8 @@ export function PrivacyContentEn() {
         <a className={linkClass} href={`${REPO_URL}/issues`}>
           Open an issue on GitHub
         </a>
-        . ProofMark processes no personal data and has no data controller for your files, because it never receives them.
+        . ProofMark has no data controller for your files, because it never receives them; the timestamp relay sees only
+        the IP address and time of a timestamp request, as described above, and keeps nothing.
       </Help>
     </>
   )
