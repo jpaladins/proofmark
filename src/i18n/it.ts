@@ -141,6 +141,7 @@ export const it: ItMessages = {
     ots: 'Impossibile raggiungere i calendari Bitcoin. Controlla la connessione e riprova.',
     otsMismatch: "La prova ricevuta non corrisponde all'archivio. Riprova.",
     pdf: 'Impossibile generare la ricevuta PDF. Riprova.',
+    timestamp: 'Non è stato possibile aggiungere la marca temporale DigiCert; il documento è stato emesso senza.',
     unexpected: 'Si è verificato un errore imprevisto. Riprova.',
     evidence: {
       wrongType: "Carica la ricevuta, l'attestato PDF o il certificato JSON di ProofMark.",
@@ -171,6 +172,9 @@ export const it: ItMessages = {
       bitcoinInvalid: 'La prova Bitcoin non corrisponde alla blockchain',
       bitcoinInvalidDetail: (height: number) => `La prova non corrisponde al blocco Bitcoin #${height}.`,
       bitcoinUnreachable: 'Impossibile contattare la rete Bitcoin. Riprova più tardi.',
+      sealOk: 'Marca temporale DigiCert del documento valida',
+      sealModified: 'Il documento è stato modificato dopo la marca temporale',
+      sealInvalid: 'La marca temporale del documento non è valida',
     },
   },
   reminder: {

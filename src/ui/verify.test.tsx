@@ -36,6 +36,7 @@ function fakeDeps(over: Partial<VerifyPageDeps> = {}): VerifyPageDeps {
       pdf: new Uint8Array([1]),
       json: '{}',
       ots: new Uint8Array([2]),
+      sealed: false,
     })),
     ...over,
   }
@@ -195,7 +196,7 @@ test('the attestation follows the language of the receipt, not of the page', asy
       check: { id: 'bitcoin', status: 'ok', label: 'Confermato nel blocco #358391' } as Check,
       upgraded: { ots: CONFIRMED_OTS, ...BLOCK_358391 },
     })),
-    buildAttestato: (ev, upgraded) => buildAttestato(ev, upgraded, { renderAttestato }),
+    buildAttestato: (ev, upgraded) => buildAttestato(ev, upgraded, { renderAttestato }, { timestamp: false }),
   })
   render(<VerifyPage deps={deps} />)
   await user.upload(zipInput(), zip())

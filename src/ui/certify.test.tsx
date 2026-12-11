@@ -21,6 +21,7 @@ function fakeDeps(): CertifyDeps {
     hashFile: vi.fn(async () => HASH),
     stampHash: vi.fn(async () => PENDING_OTS),
     renderAttestato: vi.fn(async () => doc),
+    sealPdf: vi.fn(async () => new Uint8Array([1])),
   }
 }
 
@@ -173,6 +174,7 @@ describe('Stepper', () => {
           hash: { status: 'done' },
           ots: { status: 'active' },
           cert: { status: 'idle' },
+          tsa: { status: 'idle' },
         }}
       />,
     )

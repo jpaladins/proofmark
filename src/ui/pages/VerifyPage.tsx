@@ -40,7 +40,7 @@ const defaultDeps: VerifyPageDeps = {
   checkBitcoin: (ev, lang) => checkBitcoin(ev, lang),
   buildAttestato: async (ev, upgraded) => {
     const { renderAttestato } = await import('@/core/pdf/renderAttestato')
-    return buildAttestato(ev, upgraded, { renderAttestato })
+    return buildAttestato(ev, upgraded, { renderAttestato }, { timestamp: false })
   },
 }
 

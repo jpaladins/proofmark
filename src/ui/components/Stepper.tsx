@@ -3,7 +3,7 @@ import { noteText, type StepId, type StepState } from '@/flow/certify'
 import { cx } from '../cx'
 import { useT } from '../LangContext'
 
-const ORDER: StepId[] = ['hash', 'ots', 'cert']
+const ORDER = ['hash', 'ots', 'cert'] as const
 
 function Marker({ n, status }: { n: number; status: StepState['status'] }) {
   const base = 'grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold transition-colors'

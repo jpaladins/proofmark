@@ -144,6 +144,7 @@ export const en = {
     ots: 'Could not reach the Bitcoin calendars. Check your connection and try again.',
     otsMismatch: 'The proof received does not match the archive. Try again.',
     pdf: 'Could not generate the PDF receipt. Try again.',
+    timestamp: 'The DigiCert timestamp could not be added; the document was issued without it.',
     unexpected: 'An unexpected error occurred. Try again.',
     evidence: {
       wrongType: 'Upload a ProofMark receipt, attestation PDF or JSON certificate.',
@@ -175,6 +176,9 @@ export const en = {
       bitcoinInvalid: 'The Bitcoin proof does not match the blockchain',
       bitcoinInvalidDetail: (height: number) => `The proof does not match Bitcoin block #${height}.`,
       bitcoinUnreachable: 'Could not reach the Bitcoin network. Try again later.',
+      sealOk: 'DigiCert document timestamp valid',
+      sealModified: 'The document was modified after its timestamp',
+      sealInvalid: 'The document timestamp is not valid',
     },
   },
   /** Reminder calendar event for the Bitcoin confirmation. */

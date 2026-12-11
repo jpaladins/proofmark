@@ -6,6 +6,7 @@ import { messages } from '@/i18n'
 import { OtsError } from '@/core/ots/format'
 import { noteText, REMINDER_DELAY_MS, runCertification, type CertifyDeps, type StepId, type StepState } from './certify'
 
+const SEALED = new Uint8Array([7, 7, 7])
 const zip = () => new File([new Uint8Array([0x50, 0x4b, 3, 4])], 'opera.zip')
 
 function fakeDeps(over: Partial<CertifyDeps> = {}): CertifyDeps {
@@ -17,6 +18,7 @@ function fakeDeps(over: Partial<CertifyDeps> = {}): CertifyDeps {
     }),
     stampHash: vi.fn(async () => PENDING_OTS),
     renderAttestato: vi.fn(async () => doc),
+    sealPdf: vi.fn(async () => SEALED),
     ...over,
   }
 }
@@ -41,7 +43,7 @@ describe('runCertification', () => {
   test('runs hash → Bitcoin → receipt and returns the receipt with its proof', async () => {
     const rec = recorder()
     const before = Date.now()
-    const res = await runCertification({ file: zip(), declared: { author: 'Ada' }, lang: 'it' }, fakeDeps(), rec.onStep)
+    const res = await runCertification({ file: zip(), declared: { author: 'Ada' }, lang: 'it', timestamp: false }, fakeDeps(), rec.onStep)
     expect(rec.log.filter(([, s]) => s === 'done').map(([id]) => id)).toEqual(['hash', 'ots', 'cert'])
     expect(rec.seen.find(([id, st]) => id === 'hash' && st.hashProgress)?.[1].hashProgress).toEqual({
       bytesDone: 4,
@@ -62,7 +64,7 @@ describe('runCertification', () => {
   test('stops with a retry message and no receipt when no calendar answers', async () => {
     const rec = recorder()
     const deps = fakeDeps({ stampHash: vi.fn(async () => Promise.reject(new OtsError('network', 'x'))) })
-    await expect(runCertification({ file: zip(), lang: 'it' }, deps, rec.onStep)).rejects.toMatchObject({
+    await expect(runCertification({ file: zip(), lang: 'it', timestamp: false }, deps, rec.onStep)).rejects.toMatchObject({
       step: 'ots',
       resume: { sha256: PENDING_HASH },
     })
@@ -73,7 +75,7 @@ describe('runCertification', () => {
 
   test('reports step notes as language-independent data, worded at render in either language', async () => {
     const rec = recorder()
-    const res = await runCertification({ file: zip(), lang: 'en' }, fakeDeps(), rec.onStep)
+    const res = await runCertification({ file: zip(), lang: 'en', timestamp: false }, fakeDeps(), rec.onStep)
     expect(rec.last.ots).toMatchObject({ status: 'done', note: { kind: 'calendars', count: 1 } })
     expect(rec.seen.find(([id, st]) => id === 'hash' && st.note)?.[1].note).toEqual({ kind: 'percent', value: 100 })
     expect(noteText({ kind: 'calendars', count: 1 }, messages('en'))).toBe('1 calendar')
@@ -83,7 +85,7 @@ describe('runCertification', () => {
 
     const failing = recorder()
     const deps = fakeDeps({ stampHash: vi.fn(async () => Promise.reject(new OtsError('network', 'x'))) })
-    await expect(runCertification({ file: zip(), lang: 'en' }, deps, failing.onStep)).rejects.toMatchObject({
+    await expect(runCertification({ file: zip(), lang: 'en', timestamp: false }, deps, failing.onStep)).rejects.toMatchObject({
       step: 'ots',
       code: 'ots',
     })
@@ -97,7 +99,7 @@ describe('runCertification', () => {
   test('rejects a proof that does not commit to the archive hash', async () => {
     const rec = recorder()
     const deps = fakeDeps({ stampHash: vi.fn(async () => CONFIRMED_OTS) })
-    await expect(runCertification({ file: zip(), lang: 'it' }, deps, rec.onStep)).rejects.toMatchObject({ step: 'ots' })
+    await expect(runCertification({ file: zip(), lang: 'it', timestamp: false }, deps, rec.onStep)).rejects.toMatchObject({ step: 'ots' })
     expect(rec.last.ots?.status).toBe('error')
     expect(deps.renderAttestato).not.toHaveBeenCalled()
   })
@@ -105,7 +107,7 @@ describe('runCertification', () => {
   test('reports a PDF failure as a retryable error on the last step', async () => {
     const rec = recorder()
     const deps = fakeDeps({ renderAttestato: vi.fn(async () => Promise.reject(new Error('font'))) })
-    await expect(runCertification({ file: zip(), lang: 'it' }, deps, rec.onStep)).rejects.toMatchObject({ step: 'cert' })
+    await expect(runCertification({ file: zip(), lang: 'it', timestamp: false }, deps, rec.onStep)).rejects.toMatchObject({ step: 'cert' })
     expect(rec.last.cert).toMatchObject({ status: 'error', note: { kind: 'error', code: 'pdf' } })
   })
 
@@ -117,7 +119,7 @@ describe('runCertification', () => {
         throw new DOMException('Aborted', 'AbortError')
       }),
     })
-    await expect(runCertification({ file: zip(), lang: 'it' }, deps, () => {}, controller.signal)).rejects.toMatchObject({
+    await expect(runCertification({ file: zip(), lang: 'it', timestamp: false }, deps, () => {}, controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
     })
     expect(deps.stampHash).not.toHaveBeenCalled()
@@ -125,7 +127,64 @@ describe('runCertification', () => {
 
   test('resuming with a known hash skips hashing', async () => {
     const deps = fakeDeps()
-    await runCertification({ file: zip(), lang: 'it' }, deps, () => {}, undefined, { sha256: PENDING_HASH })
+    await runCertification({ file: zip(), lang: 'it', timestamp: false }, deps, () => {}, undefined, { sha256: PENDING_HASH })
     expect(deps.hashFile).not.toHaveBeenCalled()
+  })
+
+  test('seals the receipt when asked', async () => {
+    const rec = recorder()
+    const deps = fakeDeps()
+    const controller = new AbortController()
+    const res = await runCertification({ file: zip(), lang: 'en', timestamp: true }, deps, rec.onStep, controller.signal)
+    expect(res.pdf).toEqual(SEALED)
+    expect(res.sealed).toBe(true)
+    expect(rec.log.filter(([, s]) => s === 'done').map(([id]) => id)).toEqual(['hash', 'ots', 'cert', 'tsa'])
+    expect(deps.renderAttestato).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(deps.renderAttestato).mock.calls[0][2]).toEqual({ sealed: true })
+    expect(vi.mocked(deps.sealPdf).mock.calls[0][1]).toBe(controller.signal)
+  })
+
+  test('does not call DigiCert when unchecked', async () => {
+    const rec = recorder()
+    const deps = fakeDeps()
+    const res = await runCertification({ file: zip(), lang: 'en', timestamp: false }, deps, rec.onStep)
+    expect(deps.sealPdf).not.toHaveBeenCalled()
+    expect(rec.last.tsa).toBeUndefined()
+    expect(res.sealed).toBe(false)
+    expect(res.pdf).toEqual(new Uint8Array([9, 9, 9]))
+    expect(vi.mocked(deps.renderAttestato).mock.calls[0][2]).toEqual({ sealed: false })
+  })
+
+  test('falls back to an unsealed receipt when the relay fails', async () => {
+    const rec = recorder()
+    const deps = fakeDeps({ sealPdf: vi.fn(async () => Promise.reject(new Error('relay down'))) })
+    const res = await runCertification({ file: zip(), lang: 'en', timestamp: true }, deps, rec.onStep)
+    expect(res.sealed).toBe(false)
+    expect(res.pdf).toEqual(new Uint8Array([9, 9, 9]))
+    expect(deps.renderAttestato).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(deps.renderAttestato).mock.calls[0][2]).toEqual({ sealed: true })
+    expect(vi.mocked(deps.renderAttestato).mock.calls[1][2]).toEqual({ sealed: false })
+    expect(rec.last.tsa).toMatchObject({ status: 'warn', note: { kind: 'error', code: 'timestamp' } })
+    expect(rec.last.cert?.status).toBe('done')
+    expect(noteText(rec.last.tsa!.note!, messages('en'))).toBe(
+      'The DigiCert timestamp could not be added; the document was issued without it.',
+    )
+    expect(noteText(rec.last.tsa!.note!, messages('it'))).toBe(
+      'Non è stato possibile aggiungere la marca temporale DigiCert; il documento è stato emesso senza.',
+    )
+  })
+
+  test('aborts during the timestamp step', async () => {
+    const controller = new AbortController()
+    const deps = fakeDeps({
+      sealPdf: vi.fn(async () => {
+        controller.abort()
+        throw new DOMException('Aborted', 'AbortError')
+      }),
+    })
+    await expect(
+      runCertification({ file: zip(), lang: 'en', timestamp: true }, deps, () => {}, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    expect(deps.renderAttestato).toHaveBeenCalledTimes(1)
   })
 })

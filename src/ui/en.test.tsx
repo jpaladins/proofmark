@@ -83,6 +83,7 @@ describe('English certify flow', () => {
       hashFile: vi.fn(async () => PENDING_HASH),
       stampHash: vi.fn(async () => PENDING_OTS),
       renderAttestato: vi.fn(async () => doc),
+      sealPdf: vi.fn(async () => new Uint8Array([1])),
     }
   }
 
@@ -129,7 +130,7 @@ describe('English verify flow', () => {
           upgradeOts: async () => ({ ots: CONFIRMED_OTS, changed: true }),
           verifyOtsOnline: async () => BLOCK_358391,
         }),
-      buildAttestato: (ev, upgraded) => buildAttestato(ev, upgraded, { renderAttestato: async () => doc }),
+      buildAttestato: (ev, upgraded) => buildAttestato(ev, upgraded, { renderAttestato: async () => doc }, { timestamp: false }),
     }
     window.history.replaceState(null, '', '/proofmark/verify')
     const user = userEvent.setup()

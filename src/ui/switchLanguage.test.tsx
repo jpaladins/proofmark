@@ -33,6 +33,7 @@ function certifyDeps(over: Partial<CertifyDeps> = {}): CertifyDeps {
     hashFile: vi.fn(async () => PENDING_HASH),
     stampHash: vi.fn(async () => PENDING_OTS),
     renderAttestato: vi.fn(async () => doc),
+    sealPdf: vi.fn(async () => new Uint8Array([1])),
     ...over,
   }
 }
