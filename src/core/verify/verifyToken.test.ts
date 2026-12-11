@@ -57,3 +57,18 @@ test('a signer certificate without the timeStamping EKU fails the chain check', 
   const checks = await verifyTimestampToken(token, 'cd'.repeat(32), { trustPem: rogue.trustPem })
   expect(byId(checks, 'chain')).toEqual({ id: 'chain', ok: false })
 }, 20_000)
+
+test('a rogue signer duplicated beside DigiCert certificates cannot borrow their chain', async () => {
+  const { makeTestTsa } = await import('@/test/testTsa')
+  const pkijs = await import('pkijs')
+  const rogue = await makeTestTsa()
+  const { token } = await rogue.timestamp('ef'.repeat(32))
+  const forged = signedDataOf(token)
+  const [leaf] = forged.certificates as InstanceType<typeof pkijs.Certificate>[]
+  const copy = pkijs.Certificate.fromBER(leaf.toSchema().toBER(false))
+  const genuine = (signedDataOf(TOKEN).certificates ?? []).filter((c) => c instanceof pkijs.Certificate)
+  forged.certificates = [leaf, copy, ...genuine]
+  const info = new pkijs.ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: forged.toSchema(true) })
+  const checks = await verifyTimestampToken(new Uint8Array(info.toSchema().toBER(false)), 'ef'.repeat(32))
+  expect(byId(checks, 'chain')?.ok).toBe(false)
+}, 20_000)

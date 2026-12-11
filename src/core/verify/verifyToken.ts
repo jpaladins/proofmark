@@ -78,6 +78,9 @@ function isTimeStampingCert(cert: pkijs.Certificate): boolean {
   return purposes.length === 1 && purposes[0] === KP_TIME_STAMPING
 }
 
+const derOf = (c: pkijs.Certificate) => new Uint8Array(c.toSchema().toBER(false))
+const bytesEqual = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
+
 async function chainCheck(signed: pkijs.SignedData, at: Date, trustPem: string): Promise<TokenCheck> {
   const fail: TokenCheck = { id: 'chain', ok: false }
   try {
@@ -85,11 +88,12 @@ async function chainCheck(signed: pkijs.SignedData, at: Date, trustPem: string):
     const leaf = signerCertificate(signed)
     if (!leaf) return fail
     if (!isTimeStampingCert(leaf)) return fail
+    const sameCert = (a: pkijs.Certificate, b: pkijs.Certificate) => bytesEqual(derOf(a), derOf(b))
     // DigiCert also ships a cross-certificate for G4 issued by an older root; drop it so the
     // chain terminates at the pinned self-signed anchor.
     const intermediates = (signed.certificates ?? []).filter(
       (c): c is pkijs.Certificate =>
-        c instanceof pkijs.Certificate && c !== leaf && !(c.subject.isEqual(root.subject) && !c.issuer.isEqual(c.subject)),
+        c instanceof pkijs.Certificate && !sameCert(c, leaf) && !(c.subject.isEqual(root.subject) && !c.issuer.isEqual(c.subject)),
     )
     const engine = new pkijs.CertificateChainValidationEngine({
       trustedCerts: [root],
@@ -97,7 +101,15 @@ async function chainCheck(signed: pkijs.SignedData, at: Date, trustPem: string):
       checkDate: at,
     })
     const result = await engine.verify()
-    return result.result ? { id: 'chain', ok: true } : fail
+    // The engine treats the last local certificate as the leaf and de-duplicates by content, so
+    // check it validated exactly the signer's certificate, up to exactly the pinned root.
+    const path = result.certificatePath ?? []
+    const bound =
+      result.result === true &&
+      path.length > 0 &&
+      sameCert(path[0], leaf) &&
+      sameCert(path[path.length - 1], root)
+    return bound ? { id: 'chain', ok: true } : fail
   } catch {
     return fail
   }
