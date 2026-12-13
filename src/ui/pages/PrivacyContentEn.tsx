@@ -15,8 +15,8 @@ const SUMMARY = [
   },
   {
     icon: ShieldCheck,
-    title: 'No personal data collected',
-    text: 'No account, no cookies, no usage statistics, no tracking.',
+    title: 'No cookies, no tracking',
+    text: 'No account, no cookies and no profiling: only anonymous visit statistics, described below.',
   },
 ]
 
@@ -46,6 +46,12 @@ const OUTGOING: Outgoing[] = [
     what: "A timestamp request carrying a SHA-256 hash of the PDF being issued, computed on the document before the timestamp is embedded — not the archive, not its name. The relay is ProofMark's own and stores nothing: it passes the request to DigiCert's timestamp authority, which receives the same hash, and returns its answer.",
   },
   {
+    who: 'GoatCounter (anonymous statistics)',
+    hosts: 'jpaladins.goatcounter.com',
+    when: 'On each page you open, and when a receipt is issued, an attestation is generated or a verification ends',
+    what: 'For pages: the address of the page (never the part after #), the referring site, the page title and the screen width. For actions: only a fixed name such as “receipt issued” (receipt-en-digicert), with no file name, fingerprint or data you typed. No cookies: IP address and browser are not stored, they are only used in memory for a few hours so that a visit is counted once.',
+  },
+  {
     who: 'GitHub Pages',
     hosts: 'jpaladins.github.io',
     when: 'When you open the site',
@@ -56,7 +62,7 @@ const OUTGOING: Outgoing[] = [
 const NOT_DONE = [
   'It does not upload your files, and it reads their content only as far as needed to compute the fingerprint.',
   'It has no accounts, passwords, databases or storage of any kind: it cannot keep your data because it never receives it.',
-  'It uses no cookies, usage statistics, tracking pixels or advertising services.',
+  'It uses no cookies, tracking pixels or advertising services, and it builds no profile of you: the visit statistics are anonymous counts.',
   'It loads no fonts, scripts or images from external services: everything it needs is published with the site.',
 ]
 
@@ -132,7 +138,7 @@ export function PrivacyContentEn() {
         <p>
           <strong className="text-ink">The browser blocks every other destination.</strong> The site declares a Content
           Security Policy that allows connections only to the domains listed above (opentimestamps.org, eternitywall.com,
-          blockstream.info and tsa.jpaladins.com) and lets only the code published with the site run. Even a bug in the code could not send
+          blockstream.info, tsa.jpaladins.com and jpaladins.goatcounter.com) and lets only the code published with the site run. Even a bug in the code could not send
           your file elsewhere: the browser itself would prevent it.
         </p>
         <p>
@@ -162,7 +168,7 @@ export function PrivacyContentEn() {
           <li>
             Open the developer tools (<Code>F12</Code>) and the <em>Network</em> tab, then certify an archive: you will see
             only the requests to the OpenTimestamps calendars, each of 32 bytes, and, with the DigiCert box checked, one
-            request to tsa.jpaladins.com with the hash of the PDF.
+            request to tsa.jpaladins.com with the hash of the PDF, besides the small statistics requests to jpaladins.goatcounter.com.
           </li>
           <li>
             After opening the site, disconnect from the network and use the Verify page: the comparison between archive and

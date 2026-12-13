@@ -6,9 +6,9 @@ export const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://jpaladins.goatcounter.com",
   "font-src 'self'",
-  "connect-src 'self' https://*.opentimestamps.org https://*.eternitywall.com https://blockstream.info https://tsa.jpaladins.com",
+  "connect-src 'self' https://*.opentimestamps.org https://*.eternitywall.com https://blockstream.info https://tsa.jpaladins.com https://jpaladins.goatcounter.com",
   "base-uri 'self'",
   "form-action 'none'",
 ].join('; ')

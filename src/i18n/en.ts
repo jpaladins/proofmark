@@ -194,7 +194,7 @@ export const en = {
   layout: {
     skip: 'Skip to content',
     about: (version: string) =>
-      `ProofMark ${version}, open source under the AGPL-3.0 licence. No personal data collected, no cookies.`,
+      `ProofMark ${version}, open source under the AGPL-3.0 licence. No cookies, only anonymous visit statistics.`,
     footerNav: 'Information',
     language: 'Language',
     privacy: 'Privacy & security',

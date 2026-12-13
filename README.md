@@ -120,6 +120,10 @@ ots verify archive.ots -f archive.zip
 - It is not a qualified electronic time stamp under Regulation (EU) 910/2014 (eIDAS). It is a piece of evidence that can be freely assessed.
 - Keep the `.zip` **exactly as it is**: recompressing the same files produces a different fingerprint.
 
+## Statistics
+
+The site counts visits and a few anonymous actions (receipt issued, attestation generated, verification result) with [GoatCounter](https://www.goatcounter.com), without cookies. It sends no file names, fingerprints or typed data; the script is a copy served by the site itself. See the Privacy page for details.
+
 ## Security
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).

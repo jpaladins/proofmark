@@ -49,6 +49,8 @@ describe('English layout', () => {
     render(<App />)
     const footer = screen.getByRole('contentinfo')
     expect(footer).toHaveTextContent('AGPL-3.0 licence')
+    expect(footer).toHaveTextContent('No cookies, only anonymous visit statistics.')
+    expect(footer).not.toHaveTextContent('No personal data collected')
     expect(within(footer).getByRole('link', { name: 'Source code' })).toBeInTheDocument()
     const privacy = within(footer).getByRole('link', { name: 'Privacy & security' })
     expect(privacy).toHaveAttribute('href', '/proofmark/privacy')

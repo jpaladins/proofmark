@@ -53,7 +53,7 @@ describe.each(['/proofmark/it/privacy', '/proofmark/privacy'])('privacy page at 
     const { container } = render(<PrivacyPage />)
     const text = container.textContent ?? ''
     const domains = cspDomains()
-    expect(domains.sort()).toEqual(['blockstream.info', 'eternitywall.com', 'jpaladins.com', 'opentimestamps.org'])
+    expect(domains.sort()).toEqual(['blockstream.info', 'eternitywall.com', 'goatcounter.com', 'jpaladins.com', 'opentimestamps.org'])
     for (const domain of domains) expect(text).toContain(domain)
   })
 
@@ -107,5 +107,37 @@ describe('personal data statement', () => {
     const { container } = render(<PrivacyPage />)
     expect(container.textContent).not.toMatch(blanket)
     expect(container.textContent).toContain(relay)
+  })
+})
+
+describe.each([
+  [
+    '/proofmark/privacy',
+    {
+      sent: 'the address of the page (never the part after #), the referring site, the page title and the screen width',
+      notStored: 'IP address and browser are not stored',
+      events: 'receipt issued',
+    },
+  ],
+  [
+    '/proofmark/it/privacy',
+    {
+      sent: "l'indirizzo della pagina (mai la parte dopo #), il sito di provenienza, il titolo della pagina e la larghezza dello schermo",
+      notStored: 'indirizzo IP e browser non vengono salvati',
+      events: 'ricevuta emessa',
+    },
+  ],
+])('anonymous statistics at %s', (path, copy) => {
+  beforeEach(() => window.history.replaceState(null, '', path))
+
+  test('names GoatCounter and says what it receives and keeps', () => {
+    const { container } = render(<PrivacyPage />)
+    const text = container.textContent ?? ''
+    expect(text).toContain('GoatCounter')
+    expect(text).toContain('jpaladins.goatcounter.com')
+    expect(text).toContain(copy.sent)
+    expect(text).toContain(copy.notStored)
+    expect(text).toContain(copy.events)
+    expect(text).not.toMatch(/usage statistics, tracking|statistiche di utilizzo, pixel/i)
   })
 })

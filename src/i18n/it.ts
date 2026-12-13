@@ -188,7 +188,7 @@ export const it: ItMessages = {
   layout: {
     skip: 'Vai al contenuto',
     about: (version: string) =>
-      `ProofMark ${version}, open source con licenza AGPL-3.0. Nessun dato personale raccolto, nessun cookie.`,
+      `ProofMark ${version}, open source con licenza AGPL-3.0. Nessun cookie, solo statistiche anonime delle visite.`,
     footerNav: 'Informazioni',
     language: 'Lingua',
     privacy: 'Privacy e sicurezza',

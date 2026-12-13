@@ -15,8 +15,8 @@ const SUMMARY = [
   },
   {
     icon: ShieldCheck,
-    title: 'Nessun dato personale raccolto',
-    text: 'Nessun account, nessun cookie, nessuna statistica di utilizzo, nessun tracciamento.',
+    title: 'Nessun cookie, nessun tracciamento',
+    text: 'Nessun account, nessun cookie e nessuna profilazione: solo statistiche anonime delle visite, descritte più sotto.',
   },
 ]
 
@@ -46,6 +46,12 @@ const OUTGOING: Outgoing[] = [
     what: "Una richiesta di marca temporale con un hash SHA-256 del PDF in emissione, calcolato sul documento prima che vi sia incorporata la marca temporale — non l'archivio, non il suo nome. Il relay è di ProofMark e non conserva nulla: passa la richiesta all'autorità di marcatura temporale di DigiCert, che riceve lo stesso hash, e ne restituisce la risposta.",
   },
   {
+    who: 'GoatCounter (statistiche anonime)',
+    hosts: 'jpaladins.goatcounter.com',
+    when: 'A ogni pagina che apri, e quando viene emessa una ricevuta, generato un attestato o conclusa una verifica',
+    what: "Per le pagine: l'indirizzo della pagina (mai la parte dopo #), il sito di provenienza, il titolo della pagina e la larghezza dello schermo. Per le azioni: solo un nome fisso come “ricevuta emessa” (receipt-it-digicert), senza nome del file, impronta o dati che hai scritto. Nessun cookie: indirizzo IP e browser non vengono salvati, servono solo in memoria per qualche ora per contare una visita una volta sola.",
+  },
+  {
     who: 'GitHub Pages',
     hosts: 'jpaladins.github.io',
     when: 'Quando apri il sito',
@@ -56,7 +62,7 @@ const OUTGOING: Outgoing[] = [
 const NOT_DONE = [
   'Non carica i tuoi file e non ne legge il contenuto oltre a quanto serve per calcolare l’impronta.',
   'Non ha account, password, database o archivi di alcun tipo: non può conservare i tuoi dati perché non li riceve.',
-  'Non usa cookie, statistiche di utilizzo, pixel di tracciamento o servizi pubblicitari.',
+  'Non usa cookie, pixel di tracciamento o servizi pubblicitari e non crea alcun profilo su di te: le statistiche delle visite sono conteggi anonimi.',
   'Non carica font, script o immagini da servizi esterni: tutto ciò che serve è pubblicato insieme al sito.',
 ]
 
@@ -134,7 +140,7 @@ export function PrivacyContentIt() {
         <p>
           <strong className="text-ink">Il browser blocca ogni altra destinazione.</strong> Il sito dichiara una Content
           Security Policy che consente connessioni solo verso i domini elencati sopra (opentimestamps.org, eternitywall.com,
-          blockstream.info e tsa.jpaladins.com) e permette di eseguire solo il codice pubblicato con il sito. Anche un errore nel codice non
+          blockstream.info, tsa.jpaladins.com e jpaladins.goatcounter.com) e permette di eseguire solo il codice pubblicato con il sito. Anche un errore nel codice non
           potrebbe inviare il tuo file altrove: sarebbe il browser stesso a impedirlo.
         </p>
         <p>
@@ -165,7 +171,7 @@ export function PrivacyContentIt() {
           <li>
             Apri gli strumenti per sviluppatori (<Code>F12</Code>) e la scheda <em>Rete</em>, poi certifica un archivio:
             vedrai solo le richieste ai calendari OpenTimestamps, ciascuna di 32 byte, e, con la casella DigiCert
-            selezionata, una richiesta a tsa.jpaladins.com con l'hash del PDF.
+            selezionata, una richiesta a tsa.jpaladins.com con l'hash del PDF, oltre alle piccole richieste delle statistiche a jpaladins.goatcounter.com.
           </li>
           <li>
             Dopo aver aperto il sito, scollega la connessione e usa la pagina Verifica: il confronto tra archivio e prova
