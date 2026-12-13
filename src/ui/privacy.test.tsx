@@ -53,7 +53,7 @@ describe.each(['/proofmark/it/privacy', '/proofmark/privacy'])('privacy page at 
     const { container } = render(<PrivacyPage />)
     const text = container.textContent ?? ''
     const domains = cspDomains()
-    expect(domains.sort()).toEqual(['blockstream.info', 'eternitywall.com', 'jpaladins.com', 'opentimestamps.org'])
+    expect(domains.sort()).toEqual(['blockstream.info', 'eternitywall.com', 'goatcounter.com', 'jpaladins.com', 'opentimestamps.org'])
     for (const domain of domains) expect(text).toContain(domain)
   })
 
@@ -107,5 +107,49 @@ describe('personal data statement', () => {
     const { container } = render(<PrivacyPage />)
     expect(container.textContent).not.toMatch(blanket)
     expect(container.textContent).toContain(relay)
+  })
+})
+
+describe.each([
+  [
+    '/proofmark/privacy',
+    {
+      sent: 'the address of the page (never the part after #)',
+      sentMore: 'the referring site, the page title and the screen width',
+      notStored: 'the IP address and the full browser identification are not stored',
+      derived: 'the country, browser and operating system',
+      query: 'any query string in the address',
+      events: 'receipt issued',
+      images: 'apart from the statistics requests described above',
+    },
+  ],
+  [
+    '/proofmark/it/privacy',
+    {
+      sent: "l'indirizzo della pagina (mai la parte dopo #)",
+      sentMore: 'il sito di provenienza, il titolo della pagina e la larghezza dello schermo',
+      notStored: "l'indirizzo IP e l'identificazione completa del browser non vengono salvati",
+      derived: 'il paese, il browser e il sistema operativo',
+      query: "l'eventuale parte dopo ? nell'indirizzo",
+      events: 'ricevuta emessa',
+      images: 'a parte le richieste delle statistiche descritte sopra',
+    },
+  ],
+])('anonymous statistics at %s', (path, copy) => {
+  beforeEach(() => window.history.replaceState(null, '', path))
+
+  test('names GoatCounter and says what it receives and keeps', () => {
+    const { container } = render(<PrivacyPage />)
+    const text = container.textContent ?? ''
+    expect(text).toContain('GoatCounter')
+    expect(text).toContain('jpaladins.goatcounter.com')
+    expect(text).toContain(copy.sent)
+    expect(text).toContain(copy.sentMore)
+    expect(text).toContain(copy.notStored)
+    expect(text).toContain(copy.events)
+    expect(text).toContain(copy.derived)
+    expect(text).toContain(copy.query)
+    expect(text).toContain(copy.images)
+    expect(text).not.toMatch(/usage statistics, tracking|statistiche di utilizzo, pixel/i)
   })
 })

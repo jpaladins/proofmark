@@ -1,5 +1,5 @@
 // Verifies the build output: every page has a copy of index.html in the right language, with the
-// Content Security Policy and the meta description of that language.
+// Content Security Policy, the self-hosted statistics script and the meta description of that language.
 // Run after `npm run build`; exits non-zero with a message on the first problems found.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,6 +43,8 @@ for (const [file, lang] of Object.entries(expected)) {
   if (!html.includes(`<title>${title}</title>`)) errors.push(`dist/${file}: expected the ${lang} <title>`)
   const csp = metaContent(html, 'http-equiv', 'Content-Security-Policy')
   if (!csp?.includes("default-src 'self'")) errors.push(`dist/${file}: expected the Content-Security-Policy meta tag`)
+  if (!html.includes('data-goatcounter="https://jpaladins.goatcounter.com/count"') || !html.includes('goatcounter.js'))
+    errors.push(`dist/${file}: expected the self-hosted GoatCounter script`)
   if (metaContent(html, 'name', 'description') !== description) errors.push(`dist/${file}: expected the ${lang} meta description`)
 }
 
