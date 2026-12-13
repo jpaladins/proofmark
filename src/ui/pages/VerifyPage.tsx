@@ -13,6 +13,8 @@ import {
   type Evidence,
 } from '@/flow/verify'
 import { defaultCertifyDeps } from '@/flow/useCertify'
+import { certLang } from '@/core/cert/certificate'
+import { trackEvent } from '../analytics'
 import { CheckList } from '../components/CheckList'
 import { DropZone } from '../components/DropZone'
 import { Fingerprint } from '../components/Fingerprint'
@@ -104,6 +106,7 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
     try {
       const sha256 = await deps.hashFile(zip, setProgress)
       if (!evidenceFile && fromQr) {
+        trackEvent(sha256 === fromQr ? 'verify-ok' : 'verify-problems')
         setChecks([
           sha256 === fromQr
             ? { id: 'hash', status: 'ok', label: t.qrOk }
@@ -113,7 +116,9 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
       }
       const ev = await deps.loadEvidence(evidenceFile!, lang)
       setEvidence(ev)
-      setChecks(await deps.verifyOffline(sha256, ev, lang))
+      const result = await deps.verifyOffline(sha256, ev, lang)
+      trackEvent(offlineVerified(result) ? 'verify-ok' : 'verify-problems')
+      setChecks(result)
     } catch (err) {
       setError(err instanceof EvidenceError ? err.message : t.failed)
     } finally {
@@ -141,6 +146,8 @@ export function VerifyPage({ deps = defaultDeps }: { deps?: VerifyPageDeps }) {
     setAttestatoError(undefined)
     try {
       const res = await deps.buildAttestato(evidence, bitcoin.upgraded, { timestamp })
+      trackEvent(`attestation-${certLang(res.certificate)}-${res.sealed ? 'digicert' : 'plain'}`)
+      if (timestamp && !res.sealed) trackEvent('digicert-failed')
       setAttestato({ ...res, timestampRequested: timestamp })
     } catch {
       setAttestatoError(t.attestationError)

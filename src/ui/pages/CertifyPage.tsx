@@ -1,9 +1,10 @@
 import { FileArchive, ShieldCheck, X } from 'lucide-react'
-import { useId, useState } from 'react'
-import { DECLARED_MAX } from '@/core/cert/certificate'
+import { useEffect, useId, useState } from 'react'
+import { certLang, DECLARED_MAX } from '@/core/cert/certificate'
 import { formatBytes } from '@/i18n'
 import type { CertifyDeps } from '@/flow/certify'
 import { defaultCertifyDeps, useCertify } from '@/flow/useCertify'
+import { trackEvent } from '../analytics'
 import { useLang, useT } from '../LangContext'
 import { CertificateCard } from '../components/CertificateCard'
 import { DropZone } from '../components/DropZone'
@@ -50,6 +51,14 @@ export function CertifyPage({ deps = defaultCertifyDeps }: { deps?: CertifyDeps 
   const [stamped, setStamped] = useState(true)
   const started = running || !!result || !!error
   const hashing = steps.hash.status === 'active'
+
+  // One anonymous event per issued receipt (a retry that succeeds counts once). Runs only when a
+  // result appears: `stamped` is the choice that run was started with and cannot change during it.
+  useEffect(() => {
+    if (!result) return
+    trackEvent(`receipt-${certLang(result.certificate)}-${result.sealed ? 'digicert' : 'plain'}`)
+    if (stamped && !result.sealed) trackEvent('digicert-failed')
+  }, [result]) // oxlint-disable-line react/exhaustive-deps
 
   if (result) {
     return (
