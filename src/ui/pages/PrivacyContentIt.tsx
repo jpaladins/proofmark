@@ -49,7 +49,7 @@ const OUTGOING: Outgoing[] = [
     who: 'GoatCounter (statistiche anonime)',
     hosts: 'jpaladins.goatcounter.com',
     when: 'A ogni pagina che apri, e quando viene emessa una ricevuta, generato un attestato o conclusa una verifica',
-    what: "Per le pagine: l'indirizzo della pagina (mai la parte dopo #), il sito di provenienza, il titolo della pagina e la larghezza dello schermo. Per le azioni: solo un nome fisso come “ricevuta emessa” (receipt-it-digicert), senza nome del file, impronta o dati che hai scritto. Nessun cookie: indirizzo IP e browser non vengono salvati, servono solo in memoria per qualche ora per contare una visita una volta sola.",
+    what: "Per le pagine: l'indirizzo della pagina (mai la parte dopo #) con l'eventuale parte dopo ? nell'indirizzo (che ProofMark non usa), il sito di provenienza, il titolo della pagina e la larghezza dello schermo. Per le azioni: un nome fisso come “ricevuta emessa” (receipt-it-digicert) e la larghezza dello schermo, senza nome del file, impronta o dati che hai scritto. Nessun cookie. Dall'indirizzo IP e dall'identificazione del browser GoatCounter ricava il paese, il browser e il sistema operativo; l'indirizzo IP e l'identificazione completa del browser non vengono salvati, servono solo in memoria per qualche ora per contare una visita una volta sola.",
   },
   {
     who: 'GitHub Pages',
@@ -63,7 +63,7 @@ const NOT_DONE = [
   'Non carica i tuoi file e non ne legge il contenuto oltre a quanto serve per calcolare l’impronta.',
   'Non ha account, password, database o archivi di alcun tipo: non può conservare i tuoi dati perché non li riceve.',
   'Non usa cookie, pixel di tracciamento o servizi pubblicitari e non crea alcun profilo su di te: le statistiche delle visite sono conteggi anonimi.',
-  'Non carica font, script o immagini da servizi esterni: tutto ciò che serve è pubblicato insieme al sito.',
+  'Non carica font, script o immagini da servizi esterni, a parte le richieste delle statistiche descritte sopra: tutto ciò che serve è pubblicato insieme al sito.',
 ]
 
 /** The Privacy page in Italian. */

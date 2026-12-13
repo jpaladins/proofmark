@@ -11,7 +11,7 @@ export type AnalyticsEvent =
   | 'verify-problems'
   | 'digicert-failed'
 
-type CountVars = { path: string; event?: true; referrer?: string }
+type CountVars = { path: string; event?: true; referrer?: string; title?: string }
 type GoatCounter = { count?: (vars: CountVars) => void }
 
 const RETRY_MS = 250
@@ -66,7 +66,8 @@ export function trackPageview(path: string): void {
 }
 
 export function trackEvent(name: AnalyticsEvent): void {
-  enqueue({ path: name, event: true })
+  // Empty strings stop count.js from attaching the page title and the browser's referrer.
+  enqueue({ path: name, event: true, title: '', referrer: '' })
 }
 
 /** Test helper: forgets queued counts and the pageview history. */

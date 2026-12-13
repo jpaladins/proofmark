@@ -42,11 +42,11 @@ test('the first pageview keeps the referrer, later in-app ones send none', () =>
   expect(count.mock.calls[1][0]).toEqual({ path: '/proofmark/verify', referrer: '' })
 })
 
-test('counts a named event', () => {
+test('counts a named event, without the page title or the referrer', () => {
   const count = vi.fn()
   w.goatcounter = { count }
   trackEvent('receipt-en-digicert')
-  expect(count).toHaveBeenCalledWith({ path: 'receipt-en-digicert', event: true })
+  expect(count).toHaveBeenCalledWith({ path: 'receipt-en-digicert', event: true, title: '', referrer: '' })
 })
 
 test('queues counts until the script is ready and never throws', () => {

@@ -49,7 +49,7 @@ const OUTGOING: Outgoing[] = [
     who: 'GoatCounter (anonymous statistics)',
     hosts: 'jpaladins.goatcounter.com',
     when: 'On each page you open, and when a receipt is issued, an attestation is generated or a verification ends',
-    what: 'For pages: the address of the page (never the part after #), the referring site, the page title and the screen width. For actions: only a fixed name such as “receipt issued” (receipt-en-digicert), with no file name, fingerprint or data you typed. No cookies: IP address and browser are not stored, they are only used in memory for a few hours so that a visit is counted once.',
+    what: 'For pages: the address of the page (never the part after #) and any query string in the address (the part after ?, which ProofMark does not use), the referring site, the page title and the screen width. For actions: a fixed name such as “receipt issued” (receipt-en-digicert) and the screen width, with no file name, fingerprint or data you typed. No cookies. From the IP address and the browser identification GoatCounter derives the country, browser and operating system; the IP address and the full browser identification are not stored, they are only used in memory for a few hours so that a visit is counted once.',
   },
   {
     who: 'GitHub Pages',
@@ -63,7 +63,7 @@ const NOT_DONE = [
   'It does not upload your files, and it reads their content only as far as needed to compute the fingerprint.',
   'It has no accounts, passwords, databases or storage of any kind: it cannot keep your data because it never receives it.',
   'It uses no cookies, tracking pixels or advertising services, and it builds no profile of you: the visit statistics are anonymous counts.',
-  'It loads no fonts, scripts or images from external services: everything it needs is published with the site.',
+  'It loads no fonts, scripts or images from external services, apart from the statistics requests described above: everything it needs is published with the site.',
 ]
 
 /** The Privacy page in English. */
